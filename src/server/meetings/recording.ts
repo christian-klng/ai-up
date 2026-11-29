@@ -4,11 +4,10 @@ import { access, unlink } from "node:fs/promises";
 import { eq } from "drizzle-orm";
 import { EgressClient, EncodedFileOutput, EncodedFileType, S3Upload, type WebhookEvent } from "livekit-server-sdk";
 import { db } from "@/server/db/client";
-import { meetingRecordings, meetingSpaces, meetings, type Meeting } from "@/server/db/schema";
+import { meetingRecordings, meetings, type Meeting } from "@/server/db/schema";
 import { getLiveKitConfig, livekitHttpUrl, livekitS3, type LiveKitS3 } from "@/server/domain/integrations";
-import { communityOfMeeting } from "@/server/domain/meetings";
-import { emitDomainEvent } from "@/server/events/bus";
-import { publishToCommunity } from "@/server/realtime/publish";
+import { broadcastMeeting as broadcast, emitMeetingEvent } from "./broadcast";
+import { isPrivateCall } from "@/lib/calls";
 import { storeFileFromPath } from "@/server/media/storage";
 import { logger } from "@/server/logger";
 
@@ -76,18 +75,10 @@ async function removeSource(s3: LiveKitS3 | null, key: string, localPath: string
   }
 }
 
-/** Egress callbacks have no session either – the meeting's space says which community to notify. */
-async function spaceOfMeeting(m: Meeting) {
-  return db.query.meetingSpaces.findFirst({ where: eq(meetingSpaces.id, m.spaceId) });
-}
-
-async function broadcast(m: Meeting) {
-  const space = await spaceOfMeeting(m);
-  if (!space) return;
-  await publishToCommunity(space.communityId, "meeting.updated", { meetingId: m.id, spaceId: m.spaceId, spaceSlug: space.slug, status: m.status, participantCount: m.participantCount, recordingStatus: m.recordingStatus });
-}
-
 export async function startRecording(meeting: Meeting, opts: { manual?: boolean } = {}): Promise<{ ok: true; egressId: string } | { ok: false; error: string }> {
+  // Private calls are not recorded yet: their files would be readable by every member through
+  // /api/files until that route checks call access (docs/private-calls.md, phase 4).
+  if (isPrivateCall(meeting)) return { ok: false, error: "private calls are not recorded" };
   const ctx = await egressContext();
   if (!ctx || !meeting.roomName) return { ok: false, error: "not configured" };
   if (meeting.recordingStatus === "recording") return { ok: true, egressId: meeting.recordingEgressId ?? "" };
@@ -174,7 +165,7 @@ export async function handleEgressEvent(meeting: Meeting, ev: WebhookEvent): Pro
     const durationSeconds = file.duration ? Math.round(Number(file.duration) / 1e9) : null;
     let media: Awaited<ReturnType<typeof storeFileFromPath>>;
     try {
-      media = await storeFileFromPath({ sourcePath: source, mime: "audio/ogg", originalName: `${meeting.title.replace(/[^\w\-äöüÄÖÜß ]+/g, "").trim() || "meeting"}.ogg`, purpose: "recording", communityId: await communityOfMeeting(meeting.id), uploadedBy: meeting.hostId, durationSeconds });
+      media = await storeFileFromPath({ sourcePath: source, mime: "audio/ogg", originalName: `${meeting.title.replace(/[^\w\-äöüÄÖÜß ]+/g, "").trim() || "meeting"}.ogg`, purpose: "recording", communityId: meeting.communityId, uploadedBy: meeting.hostId, durationSeconds });
     } catch (err) {
       await fail(meeting, `recording import failed: ${(err as Error).message}`);
       return;
@@ -195,17 +186,7 @@ export async function handleEgressEvent(meeting: Meeting, ev: WebhookEvent): Pro
       .where(eq(meetings.id, meeting.id))
       .returning();
     await broadcast(m);
-    const space = await spaceOfMeeting(m);
-    if (space) {
-      emitDomainEvent("meeting.recording.available", space.communityId, {
-        meeting: { id: m.id, title: m.title, kind: m.kind, status: m.status, spaceId: m.spaceId, spaceSlug: space.slug, spaceName: space.name, hostId: m.hostId, href: `/meetings/${space.slug}/${m.id}` },
-        mediaId: media.id,
-        recordingUrl: `/api/files/${media.id}`,
-        durationSeconds,
-        actorId: null,
-        origin: { kind: "system" },
-      });
-    }
+    await emitMeetingEvent("meeting.recording.available", m, { mediaId: media.id, recordingUrl: `/api/files/${media.id}`, durationSeconds, actorId: null, origin: { kind: "system" } });
     logger.info({ meetingId: meeting.id, mediaId: media.id, durationSeconds }, "recording imported");
     return;
   }

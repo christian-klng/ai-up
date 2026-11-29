@@ -52,11 +52,6 @@ export async function getSpaceById(communityId: string, id: string): Promise<Mee
   return db.query.meetingSpaces.findFirst({ where: and(eq(meetingSpaces.communityId, communityId), eq(meetingSpaces.id, id)) });
 }
 
-/** Unqualified lookup for paths that already know the community (events, webhooks). */
-async function spaceOf(id: string): Promise<MeetingSpace | undefined> {
-  return db.query.meetingSpaces.findFirst({ where: eq(meetingSpaces.id, id) });
-}
-
 async function uniqueSlug(communityId: string, base: string, excludeId?: string): Promise<string> {
   let slug = slugify(base);
   for (let i = 2; i < 100; i++) {
@@ -125,38 +120,45 @@ export async function moveSpace(communityId: string, id: string, direction: "up"
 // Meetings
 // ---------------------------------------------------------------------------
 
-export type MeetingListItem = Meeting & {
+/**
+ * A meeting in a space. Private calls (no space) never appear here – every query below joins the
+ * space with an inner join; read those through `domain/calls.ts`.
+ */
+export type MeetingListItem = Omit<Meeting, "spaceId"> & {
+  spaceId: string;
   host: { id: string; name: string; avatarMediaId: string | null } | null;
   recording: MediaFile | null;
   spaceSlug: string;
   spaceName: string;
-  /** Inherited from the space – meetings have no community column of their own. */
-  communityId: string;
 };
+
+type ListRow = { m: Meeting; host: { id: string; name: string; avatarMediaId: string | null } | null; recording: MediaFile | null; spaceId: string; spaceSlug: string; spaceName: string };
+
+const listColumns = { m: meetings, host: { id: users.id, name: users.name, avatarMediaId: users.avatarMediaId }, recording: mediaFiles, spaceId: meetingSpaces.id, spaceSlug: meetingSpaces.slug, spaceName: meetingSpaces.name };
+
+function toListItem(r: ListRow): MeetingListItem {
+  return { ...r.m, spaceId: r.spaceId, host: r.host?.id ? r.host : null, recording: r.recording, spaceSlug: r.spaceSlug, spaceName: r.spaceName };
+}
 
 export type MeetingInput = { title: string; description?: string | null; kind: MeetingKind; startsAt?: Date | null; recordingEnabled?: boolean; coverMediaId?: string | null };
 
-async function eventMeeting(m: Meeting): Promise<MeetingEventMeeting> {
-  const space = await spaceOf(m.spaceId);
-  return { id: m.id, title: m.title, kind: m.kind, status: m.status, spaceId: m.spaceId, spaceSlug: space?.slug ?? "", spaceName: space?.name ?? "", hostId: m.hostId, href: `/meetings/${space?.slug ?? m.spaceId}/${m.id}` };
+function eventMeeting(m: Meeting, space: MeetingSpace): MeetingEventMeeting {
+  return { id: m.id, title: m.title, kind: m.kind, status: m.status, spaceId: space.id, spaceSlug: space.slug, spaceName: space.name, hostId: m.hostId, href: `/meetings/${space.slug}/${m.id}` };
 }
 
-/** The community a meeting belongs to, via its space. Used by webhooks, which have no session. */
+/** The community a meeting (or private call) belongs to. Used by webhooks, which have no session. */
 export async function communityOfMeeting(meetingId: string): Promise<string | undefined> {
-  const rows = await db
-    .select({ communityId: meetingSpaces.communityId })
-    .from(meetings)
-    .innerJoin(meetingSpaces, eq(meetingSpaces.id, meetings.spaceId))
-    .where(eq(meetings.id, meetingId))
-    .limit(1);
-  return rows[0]?.communityId;
+  const row = await db.query.meetings.findFirst({ where: eq(meetings.id, meetingId), columns: { communityId: true } });
+  return row?.communityId;
 }
 
 export async function createMeeting(communityId: string, spaceId: string, input: MeetingInput, actorId: string, origin: EventOrigin = { kind: "user" }): Promise<Meeting> {
-  if (!(await getSpaceById(communityId, spaceId))) throw new Error("meeting space not found in this community");
+  const space = await getSpaceById(communityId, spaceId);
+  if (!space) throw new Error("meeting space not found in this community");
   const [row] = await db
     .insert(meetings)
     .values({
+      communityId,
       spaceId,
       title: input.title.trim(),
       description: input.description?.trim() || null,
@@ -171,7 +173,7 @@ export async function createMeeting(communityId: string, spaceId: string, input:
     .returning();
   // room name = meeting id (stable, unique, no secrets)
   const [withRoom] = await db.update(meetings).set({ roomName: `m-${row.id}` }).where(eq(meetings.id, row.id)).returning();
-  emitDomainEvent("meeting.created", communityId, { meeting: await eventMeeting(withRoom), actorId, origin });
+  emitDomainEvent("meeting.created", communityId, { meeting: eventMeeting(withRoom, space), actorId, origin });
   return withRoom;
 }
 
@@ -198,16 +200,14 @@ export async function softDeleteMeeting(communityId: string, id: string, actorId
 
 export async function getMeeting(communityId: string, id: string): Promise<MeetingListItem | undefined> {
   const rows = await db
-    .select({ m: meetings, host: { id: users.id, name: users.name, avatarMediaId: users.avatarMediaId }, recording: mediaFiles, spaceSlug: meetingSpaces.slug, spaceName: meetingSpaces.name, communityId: meetingSpaces.communityId })
+    .select(listColumns)
     .from(meetings)
     .innerJoin(meetingSpaces, eq(meetingSpaces.id, meetings.spaceId))
     .leftJoin(users, eq(users.id, meetings.hostId))
     .leftJoin(mediaFiles, eq(mediaFiles.id, meetings.recordingMediaId))
     .where(and(eq(meetings.id, id), eq(meetingSpaces.communityId, communityId), isNull(meetings.deletedAt)))
     .limit(1);
-  const r = rows[0];
-  if (!r) return undefined;
-  return { ...r.m, host: r.host?.id ? r.host : null, recording: r.recording, spaceSlug: r.spaceSlug, spaceName: r.spaceName, communityId: r.communityId };
+  return rows[0] ? toListItem(rows[0]) : undefined;
 }
 
 export async function getMeetingByRoom(roomName: string): Promise<Meeting | undefined> {
@@ -219,7 +219,7 @@ export async function listMeetings(communityId: string, opts: { spaceId?: string
   if (opts.spaceId) conds.push(eq(meetings.spaceId, opts.spaceId));
   if (opts.status) conds.push(eq(meetings.status, opts.status));
   const rows = await db
-    .select({ m: meetings, host: { id: users.id, name: users.name, avatarMediaId: users.avatarMediaId }, recording: mediaFiles, spaceSlug: meetingSpaces.slug, spaceName: meetingSpaces.name, communityId: meetingSpaces.communityId })
+    .select(listColumns)
     .from(meetings)
     .innerJoin(meetingSpaces, eq(meetingSpaces.id, meetings.spaceId))
     .leftJoin(users, eq(users.id, meetings.hostId))
@@ -228,7 +228,7 @@ export async function listMeetings(communityId: string, opts: { spaceId?: string
     // live first, then upcoming soonest first, then open rooms (no date) and past meetings, each most recently used first
     .orderBy(sql`case ${meetings.status} when 'live' then 0 when 'scheduled' then 1 else 2 end`, sql`case when ${meetings.status} = 'ended' then null else ${meetings.startsAt} end asc nulls last`, desc(sql`coalesce(${meetings.endedAt}, ${meetings.startsAt}, ${meetings.createdAt})`))
     .limit(opts.limit ?? 100);
-  return rows.map((r) => ({ ...r.m, host: r.host?.id ? r.host : null, recording: r.recording, spaceSlug: r.spaceSlug, spaceName: r.spaceName, communityId: r.communityId }));
+  return rows.map(toListItem);
 }
 
 /**
@@ -237,7 +237,7 @@ export async function listMeetings(communityId: string, opts: { spaceId?: string
  */
 export async function listUpcomingMeetings(communityId: string, limit = 6): Promise<MeetingListItem[]> {
   const rows = await db
-    .select({ m: meetings, host: { id: users.id, name: users.name, avatarMediaId: users.avatarMediaId }, recording: mediaFiles, spaceSlug: meetingSpaces.slug, spaceName: meetingSpaces.name, communityId: meetingSpaces.communityId })
+    .select(listColumns)
     .from(meetings)
     .innerJoin(meetingSpaces, eq(meetingSpaces.id, meetings.spaceId))
     .leftJoin(users, eq(users.id, meetings.hostId))
@@ -251,13 +251,13 @@ export async function listUpcomingMeetings(communityId: string, limit = 6): Prom
     )
     .orderBy(sql`case ${meetings.status} when 'live' then 0 else 1 end`, asc(meetings.startsAt))
     .limit(limit);
-  return rows.map((r) => ({ ...r.m, host: r.host?.id ? r.host : null, recording: r.recording, spaceSlug: r.spaceSlug, spaceName: r.spaceName, communityId: r.communityId }));
+  return rows.map(toListItem);
 }
 
 /** Live meetings grouped by space (for the sidebar's blinking dot). */
 export async function liveSpaceIds(communityId: string): Promise<Set<string>> {
   const rows = await db
-    .select({ spaceId: meetings.spaceId })
+    .select({ spaceId: meetingSpaces.id })
     .from(meetings)
     .innerJoin(meetingSpaces, eq(meetingSpaces.id, meetings.spaceId))
     .where(and(eq(meetings.status, "live"), eq(meetingSpaces.communityId, communityId), isNull(meetings.deletedAt)));
@@ -279,9 +279,10 @@ export async function listRecordings(meetingId: string): Promise<{ id: string; m
  * workflow action). "append" adds the markdown as a new dated section so an earlier session's
  * transcript is not lost when a reopened meeting is transcribed again.
  */
-export async function setMeetingTranscript(meetingId: string, markdown: string, opts: { mode?: "append" | "replace" } = {}): Promise<Meeting | undefined> {
+export async function setMeetingTranscript(communityId: string, meetingId: string, markdown: string, opts: { mode?: "append" | "replace" } = {}): Promise<MeetingListItem | undefined> {
   const next = markdown.trim();
-  const existing = await db.query.meetings.findFirst({ where: and(eq(meetings.id, meetingId), isNull(meetings.deletedAt)), columns: { transcriptMarkdown: true } });
+  // Checked before writing: only meetings of this community, never a private call (getMeeting joins the space).
+  const existing = await getMeeting(communityId, meetingId);
   if (!existing) return undefined;
   const current = existing.transcriptMarkdown?.trim() ?? "";
   const combined =
@@ -290,12 +291,11 @@ export async function setMeetingTranscript(meetingId: string, markdown: string, 
       : next
         ? `${current}\n\n---\n\n## ${new Date().toISOString().slice(0, 10)}\n\n${next}`
         : current; // appending nothing keeps the existing transcript
-  const [row] = await db
+  await db
     .update(meetings)
     .set({ transcriptMarkdown: combined || null })
-    .where(and(eq(meetings.id, meetingId), isNull(meetings.deletedAt)))
-    .returning();
-  return row;
+    .where(and(eq(meetings.id, meetingId), isNull(meetings.deletedAt)));
+  return { ...existing, transcriptMarkdown: combined || null };
 }
 
 // ---------------------------------------------------------------------------

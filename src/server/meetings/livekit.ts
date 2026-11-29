@@ -2,11 +2,11 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { AccessToken, RoomServiceClient, WebhookReceiver, type WebhookEvent } from "livekit-server-sdk";
 import { ParticipantInfo_Kind } from "@livekit/protocol";
 import { db } from "@/server/db/client";
-import { meetingParticipants, meetingSpaces, meetings, users, type Meeting } from "@/server/db/schema";
+import { meetingParticipants, meetings, users, type Meeting } from "@/server/db/schema";
 import { getLiveKitConfig, livekitHttpUrl } from "@/server/domain/integrations";
 import { getMeetingByRoom } from "@/server/domain/meetings";
-import { emitDomainEvent } from "@/server/events/bus";
-import { publishToCommunity } from "@/server/realtime/publish";
+import { broadcastMeeting, emitMeetingEvent } from "./broadcast";
+import { statusAfterCall } from "@/lib/calls";
 import { logger } from "@/server/logger";
 
 /**
@@ -87,30 +87,6 @@ export async function verifyWebhook(body: string, authHeader: string | null): Pr
   return receiver.receive(body, authHeader ?? undefined);
 }
 
-/**
- * Webhooks arrive without a session, so the community is resolved from the meeting's space –
- * and the live dot is published to that community only.
- */
-async function spaceOfMeeting(m: Meeting) {
-  return db.query.meetingSpaces.findFirst({ where: eq(meetingSpaces.id, m.spaceId) });
-}
-
-async function broadcastMeeting(m: Meeting) {
-  const space = await spaceOfMeeting(m);
-  if (!space) return;
-  await publishToCommunity(space.communityId, "meeting.updated", { meetingId: m.id, spaceId: m.spaceId, spaceSlug: space.slug, status: m.status, participantCount: m.participantCount, recordingStatus: m.recordingStatus });
-}
-
-async function eventPayload(m: Meeting) {
-  const space = await spaceOfMeeting(m);
-  return { id: m.id, title: m.title, kind: m.kind, status: m.status, spaceId: m.spaceId, spaceSlug: space?.slug ?? "", spaceName: space?.name ?? "", hostId: m.hostId, href: `/meetings/${space?.slug ?? m.spaceId}/${m.id}` };
-}
-
-/** The community a meeting belongs to; "default" is never assumed – a missing space means skip. */
-async function communityOf(m: Meeting): Promise<string | undefined> {
-  return (await spaceOfMeeting(m))?.communityId;
-}
-
 /** Applies a LiveKit webhook event to our meeting state. Idempotent where possible. */
 export async function handleWebhookEvent(ev: WebhookEvent): Promise<void> {
   const roomName = ev.room?.name ?? ev.egressInfo?.roomName;
@@ -124,10 +100,7 @@ export async function handleWebhookEvent(ev: WebhookEvent): Promise<void> {
     case "room_started": {
       if (meeting.status !== "live") {
         const [m] = await db.update(meetings).set({ status: "live", startedAt: meeting.startedAt ?? new Date(), endedAt: null, participantCount: 0 }).where(eq(meetings.id, meeting.id)).returning();
-        {
-          const cid = await communityOf(m);
-          if (cid) emitDomainEvent("meeting.started", cid, { meeting: await eventPayload(m), actorId: null, origin: { kind: "system" } });
-        }
+        await emitMeetingEvent("meeting.started", m, { actorId: null, origin: { kind: "system" } });
         await broadcastMeeting(m);
       }
       break;
@@ -143,10 +116,7 @@ export async function handleWebhookEvent(ev: WebhookEvent): Promise<void> {
         .set({ status: "live", startedAt: meeting.startedAt ?? new Date(), endedAt: null, participantCount: sql`(select count(*)::int from ${meetingParticipants} mp where mp.meeting_id = ${meeting.id} and mp.left_at is null)` })
         .where(eq(meetings.id, meeting.id))
         .returning();
-      if (meeting.status !== "live") {
-          const cid = await communityOf(m);
-          if (cid) emitDomainEvent("meeting.started", cid, { meeting: await eventPayload(m), actorId: null, origin: { kind: "system" } });
-        }
+      if (meeting.status !== "live") await emitMeetingEvent("meeting.started", m, { actorId: null, origin: { kind: "system" } });
       await broadcastMeeting(m);
       if (m.recordingEnabled && (m.recordingStatus === "none" || m.recordingStatus === "failed")) {
         const { startRecording } = await import("./recording");
@@ -180,10 +150,7 @@ export async function handleWebhookEvent(ev: WebhookEvent): Promise<void> {
       }
       await db.update(meetingParticipants).set({ leftAt: new Date() }).where(and(eq(meetingParticipants.meetingId, meeting.id), isNull(meetingParticipants.leftAt)));
       const [m] = await db.update(meetings).set(afterCallPatch(meeting)).where(eq(meetings.id, meeting.id)).returning();
-      {
-        const cid = await communityOf(m);
-        if (cid) emitDomainEvent("meeting.ended", cid, { meeting: { ...(await eventPayload(m)), status: "ended" }, actorId: null, origin: { kind: "system" } });
-      }
+      await emitMeetingEvent("meeting.ended", m, { actorId: null, origin: { kind: "system" } }, { status: "ended" });
       await broadcastMeeting(m);
       break;
     }
@@ -201,13 +168,14 @@ export async function handleWebhookEvent(ev: WebhookEvent): Promise<void> {
 }
 
 /**
- * State after a call: a dated meeting is over, an open room (no date) is ready for the next call
- * right away – with the recording slot reset like in `reopenMeeting`, so the next session can
- * auto-record. `endedAt` stays as "last used". meeting.ended fires either way.
+ * State after a call: a dated meeting and a private call are over, an open room (no date) is ready
+ * for the next call right away – with the recording slot reset like in `reopenMeeting`, so the next
+ * session can auto-record. `endedAt` stays as "last used". meeting.ended fires either way (not for
+ * private calls, which emit no domain events).
  */
-function afterCallPatch(meeting: Pick<Meeting, "startsAt">) {
+function afterCallPatch(meeting: Pick<Meeting, "startsAt" | "spaceId">) {
   const base = { endedAt: new Date(), participantCount: 0 };
-  if (meeting.startsAt) return { ...base, status: "ended" as const };
+  if (statusAfterCall(meeting) === "ended") return { ...base, status: "ended" as const };
   return { ...base, status: "scheduled" as const, recordingStatus: "none" as const, recordingEgressId: null, recordingError: null };
 }
 
@@ -222,8 +190,7 @@ export async function markMeetingEnded(meetingId: string): Promise<Meeting | und
   if (!current) return undefined;
   const [m] = await db.update(meetings).set(afterCallPatch(current)).where(eq(meetings.id, meetingId)).returning();
   if (m) {
-    const cid = await communityOf(m);
-    if (cid) emitDomainEvent("meeting.ended", cid, { meeting: { ...(await eventPayload(m)), status: "ended" }, actorId: null, origin: { kind: "user" } });
+    await emitMeetingEvent("meeting.ended", m, { actorId: null, origin: { kind: "user" } }, { status: "ended" });
     await broadcastMeeting(m);
   }
   return m;

@@ -68,6 +68,8 @@ export type RealtimeEventMap = {
   "workflow.run.finished": { runId: string; workflowId: string; workflowName: string; status: "succeeded" | "failed" | "cancelled"; durationMs: number; error: string | null; finishedAt: string };
   /** Meeting status/participants changed (webhooks) – refresh lists, sidebar dot, meeting pages */
   "meeting.updated": { meetingId: string; spaceId: string; spaceSlug: string; status: "scheduled" | "live" | "ended"; participantCount: number; recordingStatus: string };
+  /** A private call changed – sent only to its creator and invitees, never to the community (docs/private-calls.md) */
+  "call.updated": { communityId: string; callId: string; status: "scheduled" | "live" | "ended"; participantCount: number };
   /** LLM criteria check for an entry finished – the entry page refreshes its verdict popover */
   "content.evaluation.updated": { contentId: string; versionId: string; passed: number; failed: number; errored: number; total: number };
   /** An agent turn started writing a message – the chat appends an empty bubble */

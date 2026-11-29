@@ -927,13 +927,20 @@ export const meetingKindEnum = pgEnum("meeting_kind", ["protocol", "audio", "vid
 export const meetingStatusEnum = pgEnum("meeting_status", ["scheduled", "live", "ended"]);
 export const recordingStatusEnum = pgEnum("recording_status", ["none", "recording", "processing", "available", "failed"]);
 
+/**
+ * A meeting lives in a space and is visible to the whole community. A **private call**
+ * (docs/private-calls.md) is a meeting without a space (`space_id IS NULL`): only its creator, the
+ * people in `call_invitees` and the community's admins may see it. Every existing meeting query joins
+ * the space with an inner join, so private calls stay out of them by construction – read them only
+ * through `src/server/domain/calls.ts`.
+ */
 export const meetings = pgTable(
   "meetings",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    spaceId: uuid("space_id")
-      .notNull()
-      .references(() => meetingSpaces.id, { onDelete: "cascade" }),
+    ...communityScope(),
+    /** null = private call */
+    spaceId: uuid("space_id").references(() => meetingSpaces.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
     description: text("description"),
     kind: meetingKindEnum("kind").notNull().default("protocol"),
@@ -962,7 +969,12 @@ export const meetings = pgTable(
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     ...timestamps,
   },
-  (t) => [index("meetings_space_idx").on(t.spaceId, t.startsAt), index("meetings_status_idx").on(t.status), index("meetings_room_idx").on(t.roomName)],
+  (t) => [
+    index("meetings_space_idx").on(t.spaceId, t.startsAt),
+    index("meetings_status_idx").on(t.status),
+    index("meetings_room_idx").on(t.roomName),
+    index("meetings_community_status_idx").on(t.communityId, t.status),
+  ],
 );
 
 export const meetingProtocolVersions = pgTable(
@@ -1102,6 +1114,32 @@ export const meetingInvites = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("meeting_invites_token_idx").on(t.token), uniqueIndex("meeting_invites_meeting_idx").on(t.meetingId)],
+);
+
+export const callInviteSourceEnum = pgEnum("call_invite_source", ["direct", "link"]);
+
+/**
+ * Who may see and join a private call besides its creator (docs/private-calls.md 3.2): members the
+ * creator invited (`direct`) and people who came through the call's invite link (`link`).
+ */
+export const callInvitees = pgTable(
+  "call_invitees",
+  {
+    meetingId: uuid("meeting_id")
+      .notNull()
+      .references(() => meetings.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    source: callInviteSourceEnum("source").notNull().default("direct"),
+    invitedBy: text("invited_by").references(() => users.id, { onDelete: "set null" }),
+    /** "remove from my history" – hides the call for this person only */
+    hiddenAt: timestamp("hidden_at", { withTimezone: true }),
+    /** invitation mail sent – at most one per call and person, even after re-inviting */
+    mailedAt: timestamp("mailed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.meetingId, t.userId] }), index("call_invitees_user_idx").on(t.userId, t.createdAt)],
 );
 
 // ---------------------------------------------------------------------------
@@ -1547,6 +1585,7 @@ export const meetingsRelations = relations(meetings, ({ one, many }) => ({
   participants: many(meetingParticipants),
   recordings: many(meetingRecordings),
   invite: one(meetingInvites, { fields: [meetings.id], references: [meetingInvites.meetingId] }),
+  invitees: many(callInvitees),
 }));
 export const meetingRecordingsRelations = relations(meetingRecordings, ({ one }) => ({
   meeting: one(meetings, { fields: [meetingRecordings.meetingId], references: [meetings.id] }),
@@ -1558,6 +1597,10 @@ export const meetingProtocolVersionsRelations = relations(meetingProtocolVersion
 export const meetingParticipantsRelations = relations(meetingParticipants, ({ one }) => ({
   meeting: one(meetings, { fields: [meetingParticipants.meetingId], references: [meetings.id] }),
   user: one(users, { fields: [meetingParticipants.userId], references: [users.id] }),
+}));
+export const callInviteesRelations = relations(callInvitees, ({ one }) => ({
+  meeting: one(meetings, { fields: [callInvitees.meetingId], references: [meetings.id] }),
+  user: one(users, { fields: [callInvitees.userId], references: [users.id] }),
 }));
 export const meetingInvitesRelations = relations(meetingInvites, ({ one, many }) => ({
   meeting: one(meetings, { fields: [meetingInvites.meetingId], references: [meetings.id] }),
@@ -1608,6 +1651,8 @@ export type ApiKey = typeof apiKeys.$inferSelect;
 export type MeetingSpace = typeof meetingSpaces.$inferSelect;
 export type Meeting = typeof meetings.$inferSelect;
 export type MeetingInvite = typeof meetingInvites.$inferSelect;
+export type CallInvitee = typeof callInvitees.$inferSelect;
+export type CallInviteSource = (typeof callInviteSourceEnum.enumValues)[number];
 export type MeetingKind = Meeting["kind"];
 export type MeetingStatus = Meeting["status"];
 export type MeetingProtocolVersion = typeof meetingProtocolVersions.$inferSelect;

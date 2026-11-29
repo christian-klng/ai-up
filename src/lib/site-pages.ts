@@ -23,6 +23,7 @@ export const RESERVED_PAGE_SLUGS: ReadonlySet<string> = new Set([
   "home",
   "knowledge",
   "meetings",
+  "calls",
   "members",
   "messages",
   "notifications",

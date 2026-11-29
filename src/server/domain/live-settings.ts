@@ -1,11 +1,12 @@
 import { eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/server/db/client";
-import { communityLiveSettings, meetingLiveUsage, meetingTranscriptSegments, users } from "@/server/db/schema";
+import { communityLiveSettings, meetingLiveUsage, meetingTranscriptSegments, meetings, users } from "@/server/db/schema";
 import { decryptSecret, encryptSecret, maskSecret } from "@/server/crypto";
 import { communityOfMeeting } from "@/server/domain/meetings";
 import { env } from "@/server/env";
 import { logger } from "@/server/logger";
 import type { ListenerConfig, ListenerSegmentsBody, ListenerSttConfig } from "@/lib/live-listener";
+import { isPrivateCall } from "@/lib/calls";
 
 /**
  * Live AI in meetings – per-community settings, the listener's config and the segments it reports
@@ -92,8 +93,11 @@ export async function checkSttKey(communityId: string): Promise<{ ok: true } | {
 
 /** What the listener gets at job start. Undefined = unknown meeting. */
 export async function listenerConfig(meetingId: string): Promise<ListenerConfig | undefined> {
-  const communityId = await communityOfMeeting(meetingId);
-  if (!communityId) return undefined;
+  const meeting = await db.query.meetings.findFirst({ where: eq(meetings.id, meetingId), columns: { communityId: true, spaceId: true } });
+  if (!meeting) return undefined;
+  const communityId = meeting.communityId;
+  // Private calls stay untranscribed until segments are guarded by call access (docs/private-calls.md, phase 4).
+  if (isPrivateCall(meeting)) return { meetingId, communityId, active: false, language: "de", contextBias: [], stt: null };
   const stt = await sttCredentials(communityId);
   return { meetingId, communityId, active: !!stt, language: "de", contextBias: [], stt };
 }

@@ -10,7 +10,7 @@ import { createContent, getAreaById } from "@/server/domain/knowledge";
 import { listActiveMemberIds, listAdminIds } from "@/server/domain/communities";
 import { buildStructuredVersionInput } from "@/server/domain/structured-entries";
 import { getTemplateBySystemKey } from "@/server/domain/templates";
-import { getSpaceById, setMeetingTranscript } from "@/server/domain/meetings";
+import { setMeetingTranscript } from "@/server/domain/meetings";
 import { absolutePath } from "@/server/media/storage";
 import { readWebpage } from "@/server/webreader/read-webpage";
 import { extractJson } from "@/lib/extract-json";
@@ -282,11 +282,10 @@ registerAction<z.infer<typeof setTranscriptConfig>>({
   outputDoc: { meetingId: "id of the meeting", href: "app-relative link to the meeting" },
   timeoutMs: 15_000,
   async run(config, ctx) {
-    const meeting = await setMeetingTranscript(config.meetingId, config.markdown, { mode: config.mode });
+    // Scoped to the workflow's community and never a private call – checked before anything is written.
+    const meeting = await setMeetingTranscript(ctx.communityId, config.meetingId, config.markdown, { mode: config.mode });
     if (!meeting) throw new Error(`meeting ${config.meetingId} not found`);
-    const space = await getSpaceById(ctx.communityId, meeting.spaceId);
-    if (!space) throw new Error(`meeting ${config.meetingId} not found`);
-    return { output: { meetingId: meeting.id, href: `/meetings/${space?.slug ?? meeting.spaceId}/${meeting.id}` } };
+    return { output: { meetingId: meeting.id, href: `/meetings/${meeting.spaceSlug}/${meeting.id}` } };
   },
 });
 

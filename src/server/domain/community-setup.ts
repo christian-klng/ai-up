@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/server/db/client";
 import { communities, mediaFiles, meetings, users } from "@/server/db/schema";
 import { botUserId } from "@/lib/bot";
@@ -84,13 +84,12 @@ export async function purgeCommunity(id: string): Promise<{ files: number }> {
   });
 
   // End anything still running in the media server before the meetings disappear.
-  const live = await db.query.meetings.findMany({ where: eq(meetings.status, "live") });
+  // Meetings and private calls alike – both carry the community themselves.
+  const live = await db.query.meetings.findMany({ where: and(eq(meetings.communityId, id), eq(meetings.status, "live")) });
   if (live.length) {
     try {
-      const [{ endRoom }, { getSpaceById }] = await Promise.all([import("@/server/meetings/livekit"), import("./meetings")]);
-      for (const m of live) {
-        if (await getSpaceById(id, m.spaceId)) await endRoom(m).catch(() => {});
-      }
+      const { endRoom } = await import("@/server/meetings/livekit");
+      for (const m of live) await endRoom(m).catch(() => {});
     } catch (err) {
       logger.warn({ err, communityId: id }, "could not close live rooms before purge");
     }
