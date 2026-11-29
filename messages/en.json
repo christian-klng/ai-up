@@ -128,7 +128,8 @@
     "live": "live now",
     "resizeSidebar": "Sidebar width",
     "createCommunity": "Create a community",
-    "resizeSidebarHint": "Drag to resize, all the way left to collapse. Double-click or ⌘/Ctrl+B to collapse and expand."
+    "resizeSidebarHint": "Drag to resize, all the way left to collapse. Double-click or ⌘/Ctrl+B to collapse and expand.",
+    "calls": "Calls"
   },
   "home": {
     "welcome": "Welcome, {name}!",
@@ -1699,5 +1700,111 @@
     },
     "waiting": "We have received your submission and are processing it …",
     "mailConsent": "I would like to receive an answer by e-mail."
+  },
+  "calls": {
+    "title": "Calls",
+    "intro": "Spontaneous video calls with members of your choice. Only invited people and admins can see them.",
+    "start": "Start a call",
+    "unavailable": "Video calls are not set up yet.",
+    "private": "Private – only invited people and admins can see this call.",
+    "sections": {
+      "live": "Live now",
+      "ready": "Ready",
+      "history": "History"
+    },
+    "empty": "No calls yet. Start one and invite members.",
+    "emptyHistory": "No past calls yet.",
+    "status": {
+      "live": "live",
+      "scheduled": "ready",
+      "ended": "ended"
+    },
+    "relation": {
+      "created": "Started by you",
+      "direct": "Invited by {name}",
+      "link": "Through an invite link",
+      "admin": "Started by {name}"
+    },
+    "participants": "{count, plural, =0 {nobody in the call} =1 {# person in the call} other {# people in the call}}",
+    "duration": "{minutes, plural, =0 {under a minute} =1 {# minute} other {# minutes}}",
+    "createdAt": "Created {date}",
+    "endedAt": "Ended {date}",
+    "older": "Show older",
+    "newer": "Show newer",
+    "dialog": {
+      "title": "Start a call",
+      "description": "Only the people you invite can see this call. They get a notification and an e-mail.",
+      "titleLabel": "Title (optional)",
+      "titlePlaceholder": "e.g. Quick sync",
+      "inviteLabel": "Invite members",
+      "submit": "Start",
+      "submitting": "Starting …"
+    },
+    "picker": {
+      "search": "Search members …",
+      "noResults": "Nobody found.",
+      "selected": "{count, plural, =0 {Nobody selected} other {# selected}}",
+      "remove": "Remove {name}",
+      "alreadyInvited": "already invited",
+      "max": "At most {max} people per call."
+    },
+    "invite": {
+      "button": "Invite",
+      "title": "Invite members",
+      "description": "Invited people get a notification and an e-mail.",
+      "submit": "Invite",
+      "done": "{count, plural, =0 {Everyone was already invited.} =1 {# person invited.} other {# people invited.}}"
+    },
+    "detail": {
+      "creator": "Started by",
+      "invitees": "Invited",
+      "attendees": "Took part",
+      "noInvitees": "Nobody invited yet.",
+      "viaLink": "via link",
+      "removeInvitee": "Remove {name}",
+      "confirmRemove": "Remove {name} from the call? They will no longer see it.",
+      "adminView": "You see this call as an admin. You can join it and end it for everyone."
+    },
+    "actions": {
+      "join": "Join",
+      "enter": "Enter call",
+      "end": "End for everyone",
+      "confirmEnd": "End the call for everyone?",
+      "ended": "Call ended.",
+      "reopen": "Start again",
+      "rename": "Rename",
+      "renameTitle": "Rename call",
+      "delete": "Delete call",
+      "confirmDelete": "Delete the call? It disappears for everyone involved.",
+      "deleted": "Call deleted.",
+      "hide": "Remove from history",
+      "hidden": "Removed from your history."
+    },
+    "hints": {
+      "ready": "Nobody in the call yet. Invited people see it in their list and on the home page.",
+      "ended": "This call has ended."
+    },
+    "errors": {
+      "forbidden": "You are not allowed to do that in this call.",
+      "notFound": "This call does not exist (any more).",
+      "notConfigured": "Video calls are not set up yet.",
+      "tooManyInvitees": "At most {max} people per call.",
+      "tooManyLiveCalls": "You already have a running call. End it first.",
+      "invalid": "Please check your input.",
+      "unexpected": "Something went wrong. Please try again."
+    },
+    "toastJoin": "Join",
+    "home": {
+      "title": "Live now",
+      "join": "Join",
+      "all": "All calls"
+    },
+    "admin": {
+      "title": "Private calls",
+      "intro": "Every private call of this community. On the call page you can join or end a call for everyone.",
+      "empty": "No private calls yet.",
+      "invitees": "{count, plural, =0 {nobody invited} =1 {# invited} other {# invited}}",
+      "creator": "by {name}"
+    }
   }
 }

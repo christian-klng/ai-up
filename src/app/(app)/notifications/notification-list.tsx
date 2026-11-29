@@ -4,7 +4,7 @@ import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Bell, Check, MessageCircle, UserPlus, Workflow, X } from "lucide-react";
+import { Bell, Check, MessageCircle, Phone, UserPlus, Workflow, X } from "lucide-react";
 import { markNotificationReadAction } from "@/server/actions/notifications";
 import { respondContactRequestAction } from "@/server/actions/contacts";
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,7 @@ export type NotificationItem = {
 function iconFor(type: string) {
   if (type.startsWith("contact.")) return type === "contact.accepted" ? MessageCircle : UserPlus;
   if (type.startsWith("workflow.")) return Workflow;
+  if (type.startsWith("call.")) return Phone;
   return Bell;
 }
 

@@ -16,6 +16,8 @@ import { scheduleToRepeat, type ScheduleConfig } from "./triggers";
  *  - { kind: "purge-communities" }           → daily sweep: deletes communities whose grace period ran out
  *  - { kind: "cleanup-form-uploads" }        → daily sweep: removes public-form uploads nobody submitted
  *  - { kind: "whiteboard-flush", contentId, key } → saves a live whiteboard session as an entry version
+ *  - { kind: "call-invite-mail", meetingId, userId } → invitation mail for a private call (docs/private-calls.md 5.6)
+ *  - { kind: "expire-calls" }                → daily sweep: ends private calls left idle for a day
  * Web enqueues; the worker consumes (see worker/index.ts).
  */
 export const WORKFLOW_QUEUE = "workflow-runs";
@@ -26,7 +28,9 @@ export type WorkflowJob =
   | { kind: "agent-turn"; threadId: string }
   | { kind: "purge-communities" }
   | { kind: "cleanup-form-uploads" }
-  | { kind: "whiteboard-flush"; contentId: string; key: string };
+  | { kind: "whiteboard-flush"; contentId: string; key: string }
+  | { kind: "call-invite-mail"; meetingId: string; userId: string }
+  | { kind: "expire-calls" };
 
 const g = globalThis as unknown as { __aiupQueue?: Queue<WorkflowJob>; __aiupQueueConn?: IORedis };
 
@@ -147,6 +151,11 @@ export async function ensureSystemSchedules(): Promise<void> {
     "sys-cleanup-form-uploads",
     { pattern: "47 3 * * *", tz: env.APP_TIMEZONE },
     { name: "cleanup-form-uploads", data: { kind: "cleanup-form-uploads" }, opts: { removeOnComplete: 20, removeOnFail: 20 } },
+  );
+  await getQueue().upsertJobScheduler(
+    "sys-expire-calls",
+    { pattern: "27 4 * * *", tz: env.APP_TIMEZONE },
+    { name: "expire-calls", data: { kind: "expire-calls" }, opts: { removeOnComplete: 20, removeOnFail: 20 } },
   );
 }
 

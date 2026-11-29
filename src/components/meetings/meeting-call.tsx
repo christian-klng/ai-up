@@ -14,11 +14,16 @@ import { AudioConference } from "./audio-conference";
 
 type Props = {
   meetingId: string;
-  spaceSlug: string;
+  /** private call (docs/private-calls.md) instead of a meeting in a space */
+  private?: boolean;
   title: string;
   kind: "audio" | "video";
+  /** this page's own path – the mini player hides itself here */
+  callHref: string;
   backHref: string;
   recordingEnabled: boolean;
+  /** extra controls on the call area (e.g. inviting people into a private call) */
+  toolbar?: React.ReactNode;
 };
 
 /**
@@ -30,7 +35,7 @@ type Props = {
  * negative margin cancels the shell's vertical padding – otherwise the page is taller than the viewport
  * and the control bar slides below the fold. The capture marker sits on the call area instead.
  */
-export function MeetingCall({ meetingId, spaceSlug, title, kind, backHref, recordingEnabled }: Props) {
+export function MeetingCall({ meetingId, private: isPrivate = false, title, kind, callHref, backHref, recordingEnabled, toolbar }: Props) {
   const t = useTranslations("meetings.call");
   const router = useRouter();
   const { activeCall, status, room, join } = useCall();
@@ -45,12 +50,12 @@ export function MeetingCall({ meetingId, spaceSlug, title, kind, backHref, recor
       router.push(backHref);
       return;
     }
-    void join({ meetingId, spaceSlug, title, kind }).then((res) => {
+    void join({ meetingId, private: isPrivate, title, kind, callHref, backHref }).then((res) => {
       if (res.ok) return;
       toast.error(res.error === "notConfigured" ? t("unavailable") : res.error === "ended" ? t("endedHint") : t("mini.joinFailed"));
       router.push(backHref);
     });
-  }, [activeCall, backHref, join, kind, meetingId, router, spaceSlug, t, title]);
+  }, [activeCall, backHref, callHref, isPrivate, join, kind, meetingId, router, t, title]);
 
   // After having been connected here, an idle transition means the call ended (leave button or remote end).
   useEffect(() => {
@@ -74,6 +79,7 @@ export function MeetingCall({ meetingId, spaceSlug, title, kind, backHref, recor
           recordingEnabled && <CaptureMarker label={t("recordingBadge")} />
         )}
       </div>
+      {toolbar && <div className="absolute right-3 top-3 z-10">{toolbar}</div>}
       {connectedHere ? (
         <RoomContext.Provider value={room}>
           {kind === "video" ? <VideoConference /> : <AudioConference />}

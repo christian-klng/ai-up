@@ -268,6 +268,15 @@ Zuhörer und `set_meeting_transcript` einen privaten Call nicht sehen bzw. ableh
 - *Verwaltung → Meetings → Private Calls* (`listCallsForAdmin`), Admin-Rechte in `callAccess`,
   „Für alle beenden" für Admins.
 
+*Stand 29.11.2026: Phase 2 umgesetzt* – Routen `/calls`, `/calls/<id>`, `/calls/<id>/call`; Actions in
+`src/server/actions/calls.ts`; Komponenten in `src/components/calls/`; `CallProvider`/`MeetingCall`
+tragen jetzt beide Arten (`private`, `callHref`/`backHref`); Benachrichtigung, Mail-Job und
+Ablauf-Job in `src/server/domain/call-invitations.ts`. Die Einladung erscheint als Benachrichtigung
+mit eigenem Toast („Beitreten" führt direkt in den Call), statt eines zweiten Realtime-Events
+`call.invited`. Lokal im Browser mit zwei Identitäten geprüft: anlegen und einladen, Toast und
+Live-Punkt beim Eingeladenen, Mail in Mailpit, Beitritt beider, Einladen-Knopf nur beim Ersteller,
+„Für alle beenden" wirft den anderen hinaus, Verlauf mit Dauer, Admin-Übersicht.
+
 **Phase 3 – Einladungslink (nur Admins)**
 - Link-Dialog in Call und `/calls/<id>`, nur sichtbar für Ersteller mit Admin-Rolle;
   `setCallInviteEnabledAction` prüft beides.

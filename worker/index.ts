@@ -1,6 +1,6 @@
 /**
  * Background worker (BullMQ): executes workflow runs, schedule triggers, entry evaluations and
- * AI agent turns, live whiteboard saves.
+ * AI agent turns, live whiteboard saves, private call mails and sweeps.
  * Shares src/server/** with the web process; never imports next/* or React.
  */
 import { DelayedError, Worker, type Job } from "bullmq";
@@ -10,6 +10,7 @@ import { env } from "@/server/env";
 import { listCommunitiesToPurge } from "@/server/domain/communities";
 import { purgeCommunity } from "@/server/domain/community-setup";
 import { cleanupOrphanFormUploads } from "@/server/domain/collection-forms";
+import { expireIdleCalls, sendCallInviteMail } from "@/server/domain/call-invitations";
 import { logger } from "@/server/logger";
 import { db, pool } from "@/server/db/client";
 import { workflows } from "@/server/db/schema";
@@ -57,6 +58,16 @@ async function processJob(job: Job<WorkflowJob>, token?: string): Promise<void> 
       logger.info({ communityId: c.id, name: c.name, files }, "community purged after grace period");
     }
     if (due.length) logger.info({ count: due.length }, "purge sweep finished");
+    return;
+  }
+  if (data.kind === "call-invite-mail") {
+    const outcome = await sendCallInviteMail(data.meetingId, data.userId);
+    logger.info({ callId: data.meetingId, userId: data.userId, outcome }, "call invitation mail");
+    return;
+  }
+  if (data.kind === "expire-calls") {
+    const ended = await expireIdleCalls();
+    if (ended) logger.info({ ended }, "idle private calls ended");
     return;
   }
   if (data.kind === "cleanup-form-uploads") {

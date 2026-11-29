@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, Bot, CalendarClock, Home, Plus, Settings, Users, Workflow, type LucideIcon } from "lucide-react";
+import { BookOpen, Bot, CalendarClock, Home, Phone, Plus, Settings, Users, Workflow, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AreaIcon } from "@/components/knowledge/area-icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -16,6 +16,7 @@ export type SidebarNavProps = {
     knowledge: string;
     members: string;
     meetings: string;
+    calls: string;
     workflows: string;
     agents: string;
     admin: string;
@@ -27,6 +28,8 @@ export type SidebarNavProps = {
   };
   knowledgeAreas: NavArea[];
   meetingSpaces: NavArea[];
+  /** private calls (docs/private-calls.md); null hides the entry (no media server) */
+  calls: { live: boolean } | null;
   agents: NavAgent[];
   isAdmin: boolean;
   /** may start a community of their own (`communityCreationDecision`) */
@@ -36,7 +39,7 @@ export type SidebarNavProps = {
   onNavigate?: () => void;
 };
 
-const ICONS = { home: Home, knowledge: BookOpen, members: Users, meetings: CalendarClock, workflows: Workflow, agents: Bot, admin: Settings, createCommunity: Plus } satisfies Record<string, LucideIcon>;
+const ICONS = { home: Home, knowledge: BookOpen, members: Users, meetings: CalendarClock, calls: Phone, workflows: Workflow, agents: Bot, admin: Settings, createCommunity: Plus } satisfies Record<string, LucideIcon>;
 type IconKey = keyof typeof ICONS;
 
 function isActivePath(pathname: string, href: string) {
@@ -146,7 +149,7 @@ function NavSection({ title, collapsed, children }: { title: string; collapsed?:
   );
 }
 
-export function SidebarNav({ labels, knowledgeAreas, meetingSpaces, agents, isAdmin, canCreateCommunity, collapsed, onNavigate }: SidebarNavProps) {
+export function SidebarNav({ labels, knowledgeAreas, meetingSpaces, calls, agents, isAdmin, canCreateCommunity, collapsed, onNavigate }: SidebarNavProps) {
   const pathname = usePathname();
   const item = (href: string, icon: IconKey | undefined, label: string, live?: boolean, areaIcon?: string) => (
     <NavItem
@@ -193,8 +196,9 @@ export function SidebarNav({ labels, knowledgeAreas, meetingSpaces, agents, isAd
       )}
 
       <NavSection title={labels.meetings} collapsed={collapsed}>
-        {meetingSpaces.length === 0 && !collapsed && <p className="px-2.5 py-1 text-xs text-muted-foreground">{labels.noSpacesYet}</p>}
+        {meetingSpaces.length === 0 && !calls && !collapsed && <p className="px-2.5 py-1 text-xs text-muted-foreground">{labels.noSpacesYet}</p>}
         {meetingSpaces.map((s) => item(`/meetings/${s.slug}`, undefined, s.name, s.live, s.icon))}
+        {calls && item("/calls", "calls", labels.calls, calls.live)}
       </NavSection>
 
       <div className={cn("grid gap-0.5", collapsed ? "mt-2 border-t border-sidebar-border pt-2" : "pt-4")}>

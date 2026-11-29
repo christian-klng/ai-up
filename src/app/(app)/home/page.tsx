@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
-import { ArrowRight, CalendarClock } from "lucide-react";
+import { ArrowRight, CalendarClock, LogIn, Phone } from "lucide-react";
 import { redirect } from "next/navigation";
 import { requireCommunity, requireUser } from "@/server/auth/session";
 import { markInviteLanded, pendingInviteRedirect } from "@/server/domain/invites";
 import { listUpcomingMeetings } from "@/server/domain/meetings";
+import { listCallsForUser } from "@/server/domain/calls";
 import { countMembersByStatus } from "@/server/domain/users";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,7 +21,16 @@ export default async function HomePage() {
     await markInviteLanded(user.communityId, user.id);
     redirect(inviteHref);
   }
-  const [t, tm, format, settings, upcoming] = await Promise.all([getTranslations("home"), getTranslations("meetings"), getFormatter(), requireCommunity(), listUpcomingMeetings(user.communityId, 6)]);
+  const [t, tm, tc, format, settings, upcoming, liveCalls] = await Promise.all([
+    getTranslations("home"),
+    getTranslations("meetings"),
+    getTranslations("calls"),
+    getFormatter(),
+    requireCommunity(),
+    listUpcomingMeetings(user.communityId, 6),
+    // private calls this member started or was invited to – only they see this card
+    listCallsForUser(user.communityId, user.id, { section: "live", limit: 5 }),
+  ]);
   const counts = user.role === "admin" ? await countMembersByStatus(user.communityId) : null;
 
   return (
@@ -34,6 +44,40 @@ export default async function HomePage() {
             <CardDescription className="whitespace-pre-line text-foreground/80">{settings.purpose}</CardDescription>
           </CardHeader>
         </Card>
+      )}
+
+      {liveCalls.length > 0 && (
+        <section className="mb-6">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-medium uppercase tracking-wider text-muted-foreground">{tc("home.title")}</h2>
+            <Link href="/calls" className="text-sm text-muted-foreground hover:text-foreground">
+              {tc("home.all")}
+            </Link>
+          </div>
+          <ul className="grid gap-2">
+            {liveCalls.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-4 py-3">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                  <Phone className="size-4" aria-hidden />
+                </span>
+                <Link href={`/calls/${c.id}`} className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">{c.title}</span>
+                    <MeetingStatusBadge status="live" label={tc("status.live")} />
+                  </span>
+                  <span className="block text-xs text-muted-foreground">
+                    {c.creator && c.relation !== "created" ? tc("relation.direct", { name: c.creator.name }) : tc("relation.created")} · {tc("participants", { count: c.participantCount })}
+                  </span>
+                </Link>
+                <Button asChild size="sm">
+                  <Link href={`/calls/${c.id}/call`}>
+                    <LogIn className="size-4" /> {tc("home.join")}
+                  </Link>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {upcoming.length > 0 && (

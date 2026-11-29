@@ -18,5 +18,5 @@ export default async function MeetingCallPage({ params }: PageProps<"/meetings/[
     if (err instanceof LiveKitNotConfiguredError) redirect(backHref);
     throw err;
   }
-  return <MeetingCall meetingId={meeting.id} spaceSlug={space.slug} title={meeting.title} kind={meeting.kind} backHref={backHref} recordingEnabled={meeting.recordingEnabled} />;
+  return <MeetingCall meetingId={meeting.id} title={meeting.title} kind={meeting.kind} callHref={`${backHref}/call`} backHref={backHref} recordingEnabled={meeting.recordingEnabled} />;
 }

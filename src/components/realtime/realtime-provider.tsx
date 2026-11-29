@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import type { RealtimeEvent, RealtimeEventMap, RealtimeEventType } from "@/lib/realtime-events";
 
@@ -28,6 +29,12 @@ export function RealtimeProvider({ userId, communityId, initialCounts, children 
   const handlers = useRef(new Map<RealtimeEventType, Set<Handler<RealtimeEventType>>>());
   const router = useRouter();
   const pathname = usePathname();
+  // via a ref: the stream effect must not reconnect just because the translator changed identity
+  const tCalls = useTranslations("calls");
+  const tCallsRef = useRef(tCalls);
+  useEffect(() => {
+    tCallsRef.current = tCalls;
+  }, [tCalls]);
   const pathnameRef = useRef(pathname);
   useEffect(() => {
     pathnameRef.current = pathname;
@@ -81,7 +88,14 @@ export function RealtimeProvider({ userId, communityId, initialCounts, children 
           const p = event.payload as RealtimeEventMap["notification.created"];
           if (!isHere(p.communityId)) break;
           setCountsState((c) => ({ ...c, unreadNotifications: p.unreadCount }));
-          toast(p.title, { description: p.body ?? undefined, action: p.href ? { label: "→", onClick: () => router.push(p.href!) } : undefined });
+          if (p.type === "call.invited" && p.href) {
+            // Someone calls: one click goes straight into the call, and the toast stays until answered.
+            const callHref = `${p.href}/call`;
+            toast(p.title, { description: p.body ?? undefined, duration: 60_000, action: { label: tCallsRef.current("toastJoin"), onClick: () => router.push(callHref) } });
+            router.refresh();
+          } else {
+            toast(p.title, { description: p.body ?? undefined, action: p.href ? { label: "→", onClick: () => router.push(p.href!) } : undefined });
+          }
           if (pathnameRef.current === "/notifications") router.refresh();
           break;
         }
@@ -114,6 +128,12 @@ export function RealtimeProvider({ userId, communityId, initialCounts, children 
         case "meeting.updated": {
           // sidebar live dot + meeting pages are server-rendered
           router.refresh();
+          break;
+        }
+        case "call.updated": {
+          // private calls: only creator and invitees get this – live dot, home card, /calls pages
+          const p = event.payload as RealtimeEventMap["call.updated"];
+          if (isHere(p.communityId)) router.refresh();
           break;
         }
         default:

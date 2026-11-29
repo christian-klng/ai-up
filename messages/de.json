@@ -128,7 +128,8 @@
     "live": "läuft gerade",
     "resizeSidebar": "Breite der Seitenleiste",
     "createCommunity": "Community anlegen",
-    "resizeSidebarHint": "Ziehen ändert die Breite, ganz nach links klappt sie ein. Doppelklick oder ⌘/Strg+B klappt ein und aus."
+    "resizeSidebarHint": "Ziehen ändert die Breite, ganz nach links klappt sie ein. Doppelklick oder ⌘/Strg+B klappt ein und aus.",
+    "calls": "Calls"
   },
   "home": {
     "welcome": "Willkommen, {name}!",
@@ -1699,5 +1700,111 @@
     },
     "waiting": "Deine Einsendung ist angekommen und wird gerade bearbeitet …",
     "mailConsent": "Ich möchte eine Antwort per E-Mail erhalten."
+  },
+  "calls": {
+    "title": "Calls",
+    "intro": "Spontane Video-Calls mit Mitgliedern deiner Wahl. Sehen können sie nur Eingeladene und Admins.",
+    "start": "Call starten",
+    "unavailable": "Video-Calls sind noch nicht eingerichtet.",
+    "private": "Privat – nur Eingeladene und Admins sehen diesen Call.",
+    "sections": {
+      "live": "Jetzt aktiv",
+      "ready": "Bereit",
+      "history": "Verlauf"
+    },
+    "empty": "Noch keine Calls. Starte einen und lade Mitglieder ein.",
+    "emptyHistory": "Noch keine vergangenen Calls.",
+    "status": {
+      "live": "läuft",
+      "scheduled": "bereit",
+      "ended": "beendet"
+    },
+    "relation": {
+      "created": "Von dir gestartet",
+      "direct": "Eingeladen von {name}",
+      "link": "Über Einladungslink",
+      "admin": "Gestartet von {name}"
+    },
+    "participants": "{count, plural, =0 {niemand im Call} =1 {# Person im Call} other {# Personen im Call}}",
+    "duration": "{minutes, plural, =0 {unter einer Minute} =1 {# Minute} other {# Minuten}}",
+    "createdAt": "Angelegt {date}",
+    "endedAt": "Beendet {date}",
+    "older": "Ältere anzeigen",
+    "newer": "Neuere anzeigen",
+    "dialog": {
+      "title": "Call starten",
+      "description": "Nur Personen, die du einlädst, sehen diesen Call. Sie bekommen eine Benachrichtigung und eine E-Mail.",
+      "titleLabel": "Titel (optional)",
+      "titlePlaceholder": "z. B. Kurzer Abgleich",
+      "inviteLabel": "Mitglieder einladen",
+      "submit": "Starten",
+      "submitting": "Startet …"
+    },
+    "picker": {
+      "search": "Mitglied suchen …",
+      "noResults": "Niemand gefunden.",
+      "selected": "{count, plural, =0 {Niemand ausgewählt} other {# ausgewählt}}",
+      "remove": "{name} entfernen",
+      "alreadyInvited": "bereits eingeladen",
+      "max": "Höchstens {max} Personen pro Call."
+    },
+    "invite": {
+      "button": "Einladen",
+      "title": "Mitglieder einladen",
+      "description": "Eingeladene bekommen eine Benachrichtigung und eine E-Mail.",
+      "submit": "Einladen",
+      "done": "{count, plural, =0 {Alle waren schon eingeladen.} =1 {# Person eingeladen.} other {# Personen eingeladen.}}"
+    },
+    "detail": {
+      "creator": "Gestartet von",
+      "invitees": "Eingeladen",
+      "attendees": "Teilgenommen",
+      "noInvitees": "Noch niemand eingeladen.",
+      "viaLink": "über Link",
+      "removeInvitee": "{name} entfernen",
+      "confirmRemove": "{name} aus dem Call entfernen? Die Person sieht ihn danach nicht mehr.",
+      "adminView": "Du siehst diesen Call als Admin. Du kannst beitreten und ihn für alle beenden."
+    },
+    "actions": {
+      "join": "Beitreten",
+      "enter": "Call betreten",
+      "end": "Für alle beenden",
+      "confirmEnd": "Call für alle beenden?",
+      "ended": "Call beendet.",
+      "reopen": "Erneut starten",
+      "rename": "Umbenennen",
+      "renameTitle": "Call umbenennen",
+      "delete": "Call löschen",
+      "confirmDelete": "Call löschen? Er verschwindet für alle Beteiligten.",
+      "deleted": "Call gelöscht.",
+      "hide": "Aus Verlauf entfernen",
+      "hidden": "Aus deinem Verlauf entfernt."
+    },
+    "hints": {
+      "ready": "Noch niemand im Call. Eingeladene sehen ihn in ihrer Liste und auf der Startseite.",
+      "ended": "Dieser Call ist beendet."
+    },
+    "errors": {
+      "forbidden": "Das darfst du bei diesem Call nicht.",
+      "notFound": "Diesen Call gibt es nicht (mehr).",
+      "notConfigured": "Video-Calls sind noch nicht eingerichtet.",
+      "tooManyInvitees": "Höchstens {max} Personen pro Call.",
+      "tooManyLiveCalls": "Du hast schon einen laufenden Call. Beende ihn zuerst.",
+      "invalid": "Bitte prüfe deine Eingaben.",
+      "unexpected": "Etwas ist schiefgelaufen. Bitte versuche es erneut."
+    },
+    "toastJoin": "Beitreten",
+    "home": {
+      "title": "Läuft gerade",
+      "join": "Beitreten",
+      "all": "Alle Calls"
+    },
+    "admin": {
+      "title": "Private Calls",
+      "intro": "Alle privaten Calls dieser Community. Auf der Call-Seite kannst du beitreten oder einen Call für alle beenden.",
+      "empty": "Noch keine privaten Calls.",
+      "invitees": "{count, plural, =0 {niemand eingeladen} =1 {# eingeladen} other {# eingeladen}}",
+      "creator": "von {name}"
+    }
   }
 }

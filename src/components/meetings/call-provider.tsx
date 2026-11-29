@@ -6,11 +6,13 @@ import { Room, RoomEvent } from "livekit-client";
 import { RoomAudioRenderer } from "@livekit/components-react";
 import { toast } from "sonner";
 import { joinMeetingAction } from "@/server/actions/meetings";
+import { joinCallAction } from "@/server/actions/calls";
 import { useRealtimeEvent } from "@/components/realtime/realtime-provider";
 
 export type ActiveCall = {
   meetingId: string;
-  spaceSlug: string;
+  /** private call (docs/private-calls.md) – joined through joinCallAction, updates via call.updated */
+  private: boolean;
   title: string;
   kind: "audio" | "video";
   isHost: boolean;
@@ -20,7 +22,8 @@ export type ActiveCall = {
 
 export type CallStatus = "idle" | "connecting" | "connected";
 
-type JoinInput = { meetingId: string; spaceSlug: string; title: string; kind: "audio" | "video" };
+/** `callHref` is the full-page call, `backHref` the page it belongs to (meeting or call details). */
+type JoinInput = { meetingId: string; private: boolean; title: string; kind: "audio" | "video"; callHref: string; backHref: string };
 type JoinFailure = "notConfigured" | "notFound" | "ended" | "protocol" | "connect";
 
 type CallContextValue = {
@@ -62,7 +65,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
       if (activeCallRef.current?.meetingId === m.meetingId) return { ok: true };
       if (roomRef.current) await leave();
       setStatus("connecting");
-      const res = await joinMeetingAction(m.meetingId);
+      const res = await (m.private ? joinCallAction(m.meetingId) : joinMeetingAction(m.meetingId));
       if (!res.ok) {
         setStatus("idle");
         return res;
@@ -87,12 +90,12 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
       }
       const call: ActiveCall = {
         meetingId: m.meetingId,
-        spaceSlug: m.spaceSlug,
+        private: m.private,
         title: m.title,
         kind: m.kind,
         isHost: res.isHost,
-        callHref: `/meetings/${m.spaceSlug}/${m.meetingId}/call`,
-        backHref: `/meetings/${m.spaceSlug}/${m.meetingId}`,
+        callHref: m.callHref,
+        backHref: m.backHref,
       };
       roomRef.current = next;
       activeCallRef.current = call;
@@ -112,6 +115,12 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
 
   useRealtimeEvent("meeting.updated", (p) => {
     if (p.meetingId === activeCallRef.current?.meetingId && p.status === "ended") {
+      toast(t("mini.endedRemotely"));
+      void leave();
+    }
+  });
+  useRealtimeEvent("call.updated", (p) => {
+    if (p.callId === activeCallRef.current?.meetingId && p.status === "ended") {
       toast(t("mini.endedRemotely"));
       void leave();
     }

@@ -15,6 +15,8 @@ import { WorkflowToasts } from "@/components/workflows/workflow-toasts";
 import { QuestionDock } from "@/components/questions/question-dock";
 import { listOpenQuestionsForUser } from "@/server/domain/questions";
 import { listSpaces } from "@/server/domain/meetings";
+import { hasLiveCallForUser } from "@/server/domain/calls";
+import { getLiveKitConfig } from "@/server/domain/integrations";
 import { listAgentsForUser } from "@/server/domain/agents";
 import { AGENTS_IN_NAV } from "@/lib/agents";
 import { BrandLogo } from "./brand-logo";
@@ -26,7 +28,7 @@ import { SIDEBAR_COOKIE, parseSidebarPref } from "@/lib/sidebar";
  */
 export async function AppShellServer({ user, children }: { user: CurrentUser; children: React.ReactNode }) {
   const cid = user.communityId;
-  const [community, tNav, tAuth, tCommon, unreadNotifications, unreadMessages, areas, openQuestions, spaces, agents] = await Promise.all([
+  const [community, tNav, tAuth, tCommon, unreadNotifications, unreadMessages, areas, openQuestions, spaces, agents, liveKit, callLive] = await Promise.all([
     getCommunity(cid),
     getTranslations("nav"),
     getTranslations("auth"),
@@ -38,6 +40,9 @@ export async function AppShellServer({ user, children }: { user: CurrentUser; ch
     listSpaces(cid),
     // Hidden from the sidebar for now (AGENTS_IN_NAV) – then there is nothing to load either.
     AGENTS_IN_NAV ? listAgentsForUser(cid, user.id) : Promise.resolve([]),
+    getLiveKitConfig(),
+    // the live dot of "Calls": a private call this member started or was invited to is running
+    hasLiveCallForUser(cid, user.id),
   ]);
   // Every community this account may act in – the sidebar turns into a switcher from two on.
   const memberships = await listMembershipsForUser(user.id, { status: "active" });
@@ -62,6 +67,7 @@ export async function AppShellServer({ user, children }: { user: CurrentUser; ch
           knowledge: tNav("knowledge"),
           members: tNav("members"),
           meetings: tNav("meetings"),
+          calls: tNav("calls"),
           workflows: tNav("workflows"),
           agents: tNav("agents"),
           admin: tNav("admin"),
@@ -72,6 +78,8 @@ export async function AppShellServer({ user, children }: { user: CurrentUser; ch
         },
         knowledgeAreas: areas.map((a) => ({ id: a.id, name: a.name, slug: a.slug, icon: a.icon })),
         meetingSpaces: spaces.map((s) => ({ id: s.id, name: s.name, slug: s.slug, icon: s.icon, live: s.liveCount > 0 })),
+        // private calls need the media server; a running one keeps the entry even if LiveKit was switched off meanwhile
+        calls: liveKit?.enabled || callLive ? { live: callLive } : null,
         agents: agents.map((a) => ({ id: a.id, name: a.name, slug: a.slug, avatarMediaId: a.avatarMediaId })),
         isAdmin: user.role === "admin",
         canCreateCommunity,
