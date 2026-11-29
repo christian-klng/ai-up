@@ -287,6 +287,17 @@ Live-Punkt beim Eingeladenen, Mail in Mailpit, Beitritt beider, Einladen-Knopf n
   `call_invitees(source = link)`.
 - Herkunft in *Verwaltung → Mitglieder* mit Call-Titel und Link.
 
+*Stand 29.11.2026: Phase 3 umgesetzt* – `resolveInvite` kennt `kind: "call"` (Community aus `meetings`,
+ungültig bei beendetem Call oder wenn der Ersteller kein aktiver Admin mehr ist) und liefert
+`landingHref`. Alle Wege über den Link enden in `landOnCall()` (`domain/invites.ts`): Magic Link der
+Registrierung → `/invite/<token>/open`, Knopf „Beitreten und in den Call" (`joinViaMeetingInvite`),
+bereits angemeldete Mitglieder über `/open`, der einmalige `/home`-Redirect ebenfalls über `/open`.
+Der Link-Dialog (`InviteLinkDialog` mit `call`) erzeugt beim ersten Öffnen einen aktiven Link; er steht
+auf der Detailseite und im Call. Lokal im Browser geprüft: Link erzeugen, angemeldetes Mitglied über den
+Link direkt im Call, neue Person registriert sich und landet nach dem Magic Link im Call (aktives
+Mitglied, `call_invitees` = link, Zähler 1), nach dem Ende „nicht mehr gültig"; per Skript: Beitritt aus
+einer fremden Community, Herkunft in der Mitgliederliste, Link ungültig ohne Admin-Rolle des Erstellers.
+
 **Phase 4 – Aufzeichnung und Live-Transkript (geplant, nicht Teil von v1)**
 - Aufzeichnung: `/api/files` prüft für Medien privater Calls (`purpose: "recording"` mit
   `meeting_recordings` → Call) `callAccess` statt nur die Mitgliedschaft – sonst könnte jedes Mitglied

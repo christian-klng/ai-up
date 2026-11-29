@@ -6,6 +6,7 @@ import { assertUser } from "@/server/auth/session";
 import { announceCallInvitations } from "@/server/domain/call-invitations";
 import { CallError, createCall, deleteCall, getCallForUser, hideCallForUser, inviteToCall, removeCallInvitee, renameCall } from "@/server/domain/calls";
 import { getLiveKitConfig } from "@/server/domain/integrations";
+import { setInviteEnabled } from "@/server/domain/invites";
 import { listActiveMembers } from "@/server/domain/users";
 import { CALL_TITLE_MAX, MAX_CALL_INVITEES, callHref } from "@/lib/calls";
 import type { JoinResult } from "./meetings";
@@ -154,4 +155,21 @@ export async function searchCallMembersAction(query: string): Promise<CallMember
     .filter((m) => m.id !== user.id)
     .slice(0, 20)
     .map((m) => ({ id: m.id, name: m.name, avatarMediaId: m.avatarMediaId }));
+}
+
+/**
+ * The public invite link of a private call (docs/private-calls.md 6): only for the creator, and only
+ * while they are an admin – coming through it makes people members of the community.
+ */
+export async function setCallInviteEnabledAction(input: { callId: string; enabled: boolean }): Promise<{ ok: true; url: string; enabled: boolean } | { ok: false; code: CallActionError }> {
+  const user = await assertUser();
+  const parsed = z.object({ callId: z.string().uuid(), enabled: z.boolean() }).safeParse(input);
+  if (!parsed.success) return { ok: false, code: "invalid" };
+  const call = await getCallForUser(user.communityId, parsed.data.callId, user.id);
+  if (!call) return { ok: false, code: "notFound" };
+  if (!call.permissions.manageLink) return { ok: false, code: "forbidden" };
+  if (parsed.data.enabled && call.status === "ended") return { ok: false, code: "forbidden" };
+  const invite = await setInviteEnabled(call.id, parsed.data.enabled, user.id);
+  refresh(call.id);
+  return { ok: true, url: invite.url, enabled: invite.enabled };
 }

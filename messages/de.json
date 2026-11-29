@@ -95,7 +95,7 @@
       "sentTitle": "Prüfe dein Postfach",
       "sentBody": "Wir haben an {email} einen Anmeldelink geschickt, der dich direkt zum Meeting bringt. Er ist 15 Minuten gültig.",
       "invalidTitle": "Diese Einladung ist nicht mehr gültig",
-      "invalidBody": "Der Link ist deaktiviert oder das Meeting existiert nicht mehr. Frag die Person, die dich eingeladen hat, nach einem neuen Link.",
+      "invalidBody": "Der Link ist deaktiviert, das Meeting existiert nicht mehr oder der Call ist schon beendet. Frag die Person, die dich eingeladen hat, nach einem neuen Link.",
       "toLogin": "Zur Anmeldung",
       "joinAndOpen": "Beitreten und zum Meeting"
     },
@@ -1805,6 +1805,27 @@
       "empty": "Noch keine privaten Calls.",
       "invitees": "{count, plural, =0 {niemand eingeladen} =1 {# eingeladen} other {# eingeladen}}",
       "creator": "von {name}"
+    },
+    "inviteLink": {
+      "private": "Privater Call",
+      "invitedBy": "Eingeladen von",
+      "intro": "Du wurdest zu einem privaten Video-Call eingeladen. Mit dem Beitritt wirst du Mitglied der Community und kommst direkt in den Call.",
+      "formIntro": "Gib Namen und E-Mail-Adresse an. Dein Konto wird sofort freigeschaltet, und der Anmeldelink bringt dich direkt in den Call.",
+      "sentBody": "Wir haben an {email} einen Anmeldelink geschickt, der dich direkt in den Call bringt. Er ist 15 Minuten gültig.",
+      "joinAndOpen": "Beitreten und in den Call"
+    },
+    "linkDialog": {
+      "button": "Einladungslink",
+      "title": "Einladungslink für diesen Call",
+      "intro": "Wer den Link öffnet, kann sich registrieren, wird sofort Mitglied der Community – ohne Freigabe – und kommt direkt in diesen Call. Verschick ihn nur an Personen, die du dabeihaben willst. Mit dem Ende des Calls hört er auf zu gelten.",
+      "enabled": "Link aktiv",
+      "disabledHint": "Solange der Link deaktiviert ist, sehen Besucher „Einladung nicht mehr gültig“.",
+      "copy": "Kopieren",
+      "copied": "Link kopiert.",
+      "copyFailed": "Kopieren nicht möglich – markiere den Link und kopiere ihn von Hand.",
+      "enabledToast": "Einladungslink aktiviert.",
+      "disabledToast": "Einladungslink deaktiviert.",
+      "uses": "{count, plural, =0 {noch keine Registrierung} =1 {# Registrierung} other {# Registrierungen}}"
     }
   }
 }

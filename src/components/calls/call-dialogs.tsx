@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Loader2, Phone, UserPlus } from "lucide-react";
+import { Link2, Loader2, Phone, UserPlus } from "lucide-react";
 import { createCallAction, inviteToCallAction, renameCallAction, type CallActionError, type CallMemberOption } from "@/server/actions/calls";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CALL_TITLE_MAX, MAX_CALL_INVITEES } from "@/lib/calls";
 import { MemberPicker } from "./member-picker";
+import { InviteLinkDialog, type InviteLinkState } from "@/components/meetings/invite-link-dialog";
 
 /** Error message for a failed call action. */
 export function useCallErrorText() {
@@ -173,5 +174,19 @@ export function RenameCallDialog({ callId, title, trigger }: { callId: string; t
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Button + dialog for a private call's public invite link (creator who is an admin only). */
+export function CallLinkButton({ callId, invite, variant = "outline", size = "sm" }: { callId: string; invite: InviteLinkState; variant?: "outline" | "secondary"; size?: "sm" | "default" }) {
+  const t = useTranslations("calls.linkDialog");
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant={variant} size={size} onClick={() => setOpen(true)}>
+        <Link2 className="size-4" /> {t("button")}
+      </Button>
+      <InviteLinkDialog meetingId={callId} invite={invite} open={open} onOpenChange={setOpen} call autoEnable />
+    </>
   );
 }

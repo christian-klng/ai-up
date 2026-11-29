@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
  * Offered to a visitor who is signed in but not yet a member of this meeting's community: joining
  * and going to the meeting is one step, the same one registration through this link performs.
  */
-export function MeetingJoinButton({ token }: { token: string }) {
+export function MeetingJoinButton({ token, label }: { token: string; label?: string }) {
   const t = useTranslations("auth.invite");
   const tj = useTranslations("auth.join");
   const tc = useTranslations("common");
@@ -32,7 +32,7 @@ export function MeetingJoinButton({ token }: { token: string }) {
 
   return (
     <Button size="lg" className="w-full" disabled={pending} onClick={join}>
-      {t("joinAndOpen")}
+      {label ?? t("joinAndOpen")}
     </Button>
   );
 }

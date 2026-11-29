@@ -3,7 +3,8 @@ import { requireUser } from "@/server/auth/session";
 import { getCallForUser, listCallInvitees } from "@/server/domain/calls";
 import { LiveKitNotConfiguredError, requireLiveKit } from "@/server/meetings/livekit";
 import { MeetingCall } from "@/components/meetings/meeting-call";
-import { InviteToCallDialog } from "@/components/calls/call-dialogs";
+import { CallLinkButton, InviteToCallDialog } from "@/components/calls/call-dialogs";
+import { getMeetingInvite } from "@/server/domain/invites";
 
 /** Full-page view of a private call; the token comes from joinCallAction (CallProvider). */
 export default async function CallRoomPage({ params }: PageProps<"/calls/[id]/call">) {
@@ -19,7 +20,14 @@ export default async function CallRoomPage({ params }: PageProps<"/calls/[id]/ca
     if (err instanceof LiveKitNotConfiguredError) redirect(backHref);
     throw err;
   }
-  const invitees = call.permissions.invite ? await listCallInvitees(call.id) : [];
+  const [invitees, invite] = await Promise.all([call.permissions.invite ? listCallInvitees(call.id) : Promise.resolve([]), call.permissions.manageLink ? getMeetingInvite(call.id) : Promise.resolve(undefined)]);
+  const toolbar =
+    call.permissions.invite || call.permissions.manageLink ? (
+      <div className="flex items-center gap-2">
+        {call.permissions.manageLink && <CallLinkButton callId={call.id} invite={{ url: invite?.url ?? null, enabled: invite?.enabled ?? false, useCount: invite?.useCount ?? 0 }} variant="secondary" />}
+        {call.permissions.invite && <InviteToCallDialog callId={call.id} invitedIds={invitees.map((i) => i.userId)} variant="secondary" />}
+      </div>
+    ) : undefined;
   return (
     <MeetingCall
       meetingId={call.id}
@@ -29,7 +37,7 @@ export default async function CallRoomPage({ params }: PageProps<"/calls/[id]/ca
       callHref={`${backHref}/call`}
       backHref={backHref}
       recordingEnabled={false}
-      toolbar={call.permissions.invite ? <InviteToCallDialog callId={call.id} invitedIds={invitees.map((i) => i.userId)} variant="secondary" /> : undefined}
+      toolbar={toolbar}
     />
   );
 }

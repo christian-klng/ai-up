@@ -95,7 +95,7 @@
       "sentTitle": "Check your inbox",
       "sentBody": "We sent a sign-in link to {email} that takes you straight to the meeting. It is valid for 15 minutes.",
       "invalidTitle": "This invitation is no longer valid",
-      "invalidBody": "The link is disabled or the meeting no longer exists. Ask the person who invited you for a new link.",
+      "invalidBody": "The link has been switched off, the meeting no longer exists or the call has already ended. Ask the person who invited you for a new link.",
       "toLogin": "Go to sign-in",
       "joinAndOpen": "Join and open the meeting"
     },
@@ -1805,6 +1805,27 @@
       "empty": "No private calls yet.",
       "invitees": "{count, plural, =0 {nobody invited} =1 {# invited} other {# invited}}",
       "creator": "by {name}"
+    },
+    "inviteLink": {
+      "private": "Private call",
+      "invitedBy": "Invited by",
+      "intro": "You have been invited to a private video call. Joining makes you a member of the community and takes you straight into the call.",
+      "formIntro": "Enter your name and e-mail address. Your account is activated right away, and the sign-in link takes you straight into the call.",
+      "sentBody": "We sent a sign-in link to {email} that takes you straight into the call. It is valid for 15 minutes.",
+      "joinAndOpen": "Join and enter the call"
+    },
+    "linkDialog": {
+      "button": "Invite link",
+      "title": "Invite link for this call",
+      "intro": "Whoever opens the link can register, becomes a member of the community right away – without approval – and goes straight into this call. Only send it to people you want in. It stops working when the call ends.",
+      "enabled": "Link active",
+      "disabledHint": "While the link is switched off, visitors see “invitation no longer valid”.",
+      "copy": "Copy",
+      "copied": "Link copied.",
+      "copyFailed": "Copying failed – select the link and copy it by hand.",
+      "enabledToast": "Invite link switched on.",
+      "disabledToast": "Invite link switched off.",
+      "uses": "{count, plural, =0 {no registrations yet} =1 {# registration} other {# registrations}}"
     }
   }
 }

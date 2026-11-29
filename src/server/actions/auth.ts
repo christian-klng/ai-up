@@ -118,7 +118,8 @@ export async function registerViaInvite(_prev: AuthFormState, formData: FormData
     if (result.user.status === "active" && !result.user.isBot) {
       await auth.api.signInMagicLink({
         headers: await headers(),
-        body: { email: parsed.data.email, callbackURL: resolved.href, errorCallbackURL: `/login?error=invalid_link&next=${encodeURIComponent(resolved.href)}` },
+        // A call's link lands on /open, which puts the person on the call before taking them in.
+        body: { email: parsed.data.email, callbackURL: resolved.landingHref, errorCallbackURL: `/login?error=invalid_link&next=${encodeURIComponent(resolved.landingHref)}` },
       });
     } else {
       logger.info({ email: parsed.data.email, status: result.user.status, inviteId: resolved.invite.id }, "invite registration without magic link (account not active)");

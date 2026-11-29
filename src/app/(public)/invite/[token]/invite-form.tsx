@@ -10,8 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 /** Registration form inside the invite page's details card; after sending it turns into the inbox hint. */
-export function InviteForm({ token, loginHref }: { token: string; loginHref: string }) {
+export function InviteForm({ token, loginHref, variant = "meeting" }: { token: string; loginHref: string; /** a private call's link: explains what joining means and where the mail leads */ variant?: "meeting" | "call" }) {
   const t = useTranslations("auth.invite");
+  const tCall = useTranslations("calls.inviteLink");
   const ta = useTranslations("auth");
   const [state, action, pending] = useActionState<AuthFormState, FormData>(registerViaInvite, { status: "idle" });
 
@@ -20,7 +21,7 @@ export function InviteForm({ token, loginHref }: { token: string; loginHref: str
       <div className="grid gap-2">
         <MailCheck className="size-8 text-primary" aria-hidden />
         <div className="font-medium">{t("sentTitle")}</div>
-        <p className="text-sm text-muted-foreground">{t("sentBody", { email: state.email })}</p>
+        <p className="text-sm text-muted-foreground">{variant === "call" ? tCall("sentBody", { email: state.email }) : t("sentBody", { email: state.email })}</p>
       </div>
     );
   }
@@ -28,6 +29,7 @@ export function InviteForm({ token, loginHref }: { token: string; loginHref: str
   return (
     <div>
       <form action={action} className="grid gap-4">
+        {variant === "call" && <p className="text-sm text-muted-foreground">{tCall("formIntro")}</p>}
         <input type="hidden" name="token" value={token} />
         <div className="grid gap-2">
           <Label htmlFor="name">{ta("nameLabel")}</Label>

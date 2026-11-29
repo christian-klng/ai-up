@@ -6,12 +6,13 @@ import { ArrowLeft, Clock, Lock, Users } from "lucide-react";
 import { requireUser } from "@/server/auth/session";
 import { getCallForUser, listCallAttendees, listCallInvitees } from "@/server/domain/calls";
 import { getLiveKitConfig } from "@/server/domain/integrations";
+import { getMeetingInvite } from "@/server/domain/invites";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { UserAvatar } from "@/components/shell/user-avatar";
 import { MeetingStatusBadge } from "@/components/meetings/meeting-badges";
 import { MeetingLayout } from "@/components/meetings/meeting-detail";
 import { CallMenu, CallPrimaryActions, RemoveInviteeButton } from "@/components/calls/call-actions";
-import { InviteToCallDialog } from "@/components/calls/call-dialogs";
+import { CallLinkButton, InviteToCallDialog } from "@/components/calls/call-dialogs";
 import { callMinutes } from "@/components/calls/call-list";
 
 export async function generateMetadata({ params }: PageProps<"/calls/[id]">): Promise<Metadata> {
@@ -27,7 +28,15 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[id]"
   const { id } = await params;
   const call = await getCallForUser(user.communityId, id, user.id);
   if (!call) notFound();
-  const [t, format, invitees, attendees, lk] = await Promise.all([getTranslations("calls"), getFormatter(), listCallInvitees(call.id), listCallAttendees(call.id), getLiveKitConfig()]);
+  const canLink = call.permissions.manageLink && call.status !== "ended";
+  const [t, format, invitees, attendees, lk, invite] = await Promise.all([
+    getTranslations("calls"),
+    getFormatter(),
+    listCallInvitees(call.id),
+    listCallAttendees(call.id),
+    getLiveKitConfig(),
+    canLink ? getMeetingInvite(call.id) : Promise.resolve(undefined),
+  ]);
   const available = !!lk?.enabled;
   const minutes = callMinutes(call);
   const canInvite = call.permissions.invite && call.status !== "ended";
@@ -87,7 +96,10 @@ export default async function CallDetailPage({ params }: PageProps<"/calls/[id]"
         <Card>
           <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
             <CardTitle className="text-base">{t("detail.invitees")}</CardTitle>
-            {canInvite && <InviteToCallDialog callId={call.id} invitedIds={invitees.map((i) => i.userId)} />}
+            <div className="flex flex-wrap items-center gap-2">
+              {canLink && <CallLinkButton callId={call.id} invite={{ url: invite?.url ?? null, enabled: invite?.enabled ?? false, useCount: invite?.useCount ?? 0 }} />}
+              {canInvite && <InviteToCallDialog callId={call.id} invitedIds={invitees.map((i) => i.userId)} />}
+            </div>
           </CardHeader>
           <CardContent>
             {invitees.length === 0 ? (

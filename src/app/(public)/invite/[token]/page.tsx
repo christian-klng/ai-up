@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
-import { LinkIcon } from "lucide-react";
+import { LinkIcon, Lock } from "lucide-react";
 import { getAccount, getPublicCommunity } from "@/server/auth/session";
 import { getMembership } from "@/server/domain/communities";
 import { resolveInvite, type ResolvedInvite } from "@/server/domain/invites";
@@ -13,6 +13,8 @@ import { markdownToPlainText } from "@/lib/meetings";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { MeetingCover, MeetingFacts, MeetingHeader, MeetingLayout } from "@/components/meetings/meeting-detail";
+import { MeetingStatusBadge } from "@/components/meetings/meeting-badges";
+import { UserAvatar } from "@/components/shell/user-avatar";
 import { InviteForm } from "./invite-form";
 import { MeetingJoinButton } from "./meeting-join-button";
 import { isLiveTranscriptionAvailable } from "@/server/meetings/listener";
@@ -32,8 +34,12 @@ export async function generateMetadata({ params }: PageProps<"/invite/[token]">)
   const { token } = await params;
   const [resolved, settings] = await Promise.all([resolveInvite(token), getPublicCommunity()]);
   if (!resolved) return { title: settings.name, robots: { index: false } };
+  if (resolved.kind === "call") {
+    // A private call: the title only – no description, no image, nothing about who else is in it.
+    return { title: { absolute: `${resolved.meeting.title} · ${settings.name}` }, robots: { index: false }, openGraph: { type: "website", siteName: settings.name, title: resolved.meeting.title } };
+  }
   const when = await startsAtLabel(resolved);
-  const description = [when, resolved.space.name, resolved.meeting.description && markdownToPlainText(resolved.meeting.description)].filter(Boolean).join(" · ").slice(0, 300);
+  const description = [when, resolved.space?.name, resolved.meeting.description && markdownToPlainText(resolved.meeting.description)].filter(Boolean).join(" · ").slice(0, 300);
   const cover = resolved.meeting.coverMediaId ? await getMedia(resolved.meeting.coverMediaId) : undefined;
   const images = cover ? [{ url: `${env.APP_URL}/api/files/${cover.id}`, width: cover.width ?? undefined, height: cover.height ?? undefined, alt: resolved.meeting.title }] : undefined;
   return {
@@ -83,6 +89,42 @@ export default async function InvitePage({ params }: PageProps<"/invite/[token]"
 
   const settings = await getPublicCommunity();
   const { meeting, host, space } = resolved;
+  const t2 = await getTranslations("calls.inviteLink");
+  const loginHref = `/login?next=${encodeURIComponent(resolved.landingHref)}`;
+  const join = account ? <MeetingJoinButton token={token} label={resolved.kind === "call" ? t2("joinAndOpen") : undefined} /> : <InviteForm token={token} loginHref={loginHref} variant={resolved.kind} />;
+
+  if (resolved.kind === "call") {
+    const tc = await getTranslations("calls");
+    return (
+      <article className="mx-auto max-w-xl">
+        <header className="mb-6">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <MeetingStatusBadge status={meeting.status} label={tc(`status.${meeting.status}`)} />
+            <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Lock className="size-3.5" aria-hidden /> {t2("private")}
+            </span>
+          </div>
+          <h1 className="text-3xl font-semibold tracking-tight text-balance">{meeting.title}</h1>
+          {host && (
+            <div className="mt-4 flex items-center gap-3">
+              <UserAvatar user={host} size={40} />
+              <div className="leading-tight">
+                <div className="text-xs text-muted-foreground">{t2("invitedBy")}</div>
+                <div className="text-sm font-medium">{host.name}</div>
+              </div>
+            </div>
+          )}
+        </header>
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("title", { app: settings.name })}</CardTitle>
+            <CardDescription>{t2("intro")}</CardDescription>
+          </CardHeader>
+          <CardContent>{join}</CardContent>
+        </Card>
+      </article>
+    );
+  }
   return (
     <article>
       <MeetingCover mediaId={meeting.coverMediaId} className="mb-6" />
@@ -95,9 +137,9 @@ export default async function InvitePage({ params }: PageProps<"/invite/[token]"
               <CardDescription>{t("intro")}</CardDescription>
             </CardHeader>
             <CardContent className="grid gap-4">
-              <MeetingFacts startsAt={meeting.startsAt} kind={meeting.kind} recordingEnabled={meeting.recordingEnabled} liveTranscription={await isLiveTranscriptionAvailable(resolved.communityId)} status={meeting.status} space={(await countSpaces(resolved.communityId)) > 1 ? space : undefined} />
+              <MeetingFacts startsAt={meeting.startsAt} kind={meeting.kind} recordingEnabled={meeting.recordingEnabled} liveTranscription={await isLiveTranscriptionAvailable(resolved.communityId)} status={meeting.status} space={space && (await countSpaces(resolved.communityId)) > 1 ? space : undefined} />
               <Separator />
-              {account ? <MeetingJoinButton token={token} /> : <InviteForm token={token} loginHref={`/login?next=${encodeURIComponent(resolved.href)}`} />}
+              {join}
             </CardContent>
           </Card>
         }

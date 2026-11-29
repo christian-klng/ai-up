@@ -2,9 +2,11 @@ import { randomBytes } from "node:crypto";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/server/db/client";
 import { auditLog, communityMembers, meetingInvites, meetingSpaces, meetings, users, type CommunityMember, type MeetingInvite, type MeetingKind, type MeetingStatus } from "@/server/db/schema";
+import { callHref } from "@/lib/calls";
 import { emitDomainEvent } from "@/server/events/bus";
 import { env } from "@/server/env";
-import { addMembership } from "./communities";
+import { addMembership, getMembership } from "./communities";
+import { addLinkInvitee } from "./calls";
 
 /**
  * Meeting invite link (one per meeting, admins only, off by default).
@@ -13,18 +15,31 @@ import { addMembership } from "./communities";
  * membership right away (the admin vouches by switching the link on). The membership remembers the
  * link it came through (community_members.invitedViaId = the meeting) and is taken to the meeting
  * page once after signing in.
+ *
+ * Private calls (docs/private-calls.md 6) use the same link, with stricter rules: only an admin may
+ * switch it on, only for a call they started; it stops working once the call has ended or its creator
+ * is no longer an active admin. Coming through it also puts the person on the call
+ * (`call_invitees`, source "link") – otherwise the call would stay invisible to them.
  */
 
 export type ResolvedInvite = {
+  /** "call" = private call (no space) */
+  kind: "meeting" | "call";
   invite: MeetingInvite;
   /** The community the meeting belongs to – registration through the link joins exactly this one. */
   communityId: string;
   meeting: { id: string; title: string; description: string | null; startsAt: Date | null; kind: MeetingKind; status: MeetingStatus; recordingEnabled: boolean; coverMediaId: string | null };
   /** avatars are served publicly, so the host can be shown on the invite page */
   host: { id: string; name: string; avatarMediaId: string | null } | null;
-  space: { id: string; name: string; slug: string; icon: string };
-  /** app-relative meeting page */
+  /** null for a private call */
+  space: { id: string; name: string; slug: string; icon: string } | null;
+  /** app-relative meeting page or call details */
   href: string;
+  /**
+   * Where someone who comes through the link ends up. A meeting: its page. A call: the /open route
+   * handler, which records them on the call before taking them into it – used as magic-link target.
+   */
+  landingHref: string;
 };
 
 export function inviteUrl(token: string): string {
@@ -63,27 +78,43 @@ export async function setInviteEnabled(meetingId: string, enabled: boolean, acto
   return { ...row, url: inviteUrl(row.token) };
 }
 
-/** Returns the invite with its meeting when the token is valid: enabled, meeting not deleted. */
+/**
+ * Returns the invite with its meeting when the token is valid: enabled, meeting not deleted. For a
+ * private call additionally: not ended, and switched on by the call's creator who is still an active
+ * admin of the community.
+ */
 export async function resolveInvite(token: string): Promise<ResolvedInvite | null> {
   if (!token || token.length > 64) return null;
   const [row] = await db
     .select({
       invite: meetingInvites,
-      meeting: { id: meetings.id, title: meetings.title, description: meetings.description, startsAt: meetings.startsAt, kind: meetings.kind, status: meetings.status, recordingEnabled: meetings.recordingEnabled, coverMediaId: meetings.coverMediaId, deletedAt: meetings.deletedAt },
+      meeting: { id: meetings.id, title: meetings.title, description: meetings.description, startsAt: meetings.startsAt, kind: meetings.kind, status: meetings.status, recordingEnabled: meetings.recordingEnabled, coverMediaId: meetings.coverMediaId, deletedAt: meetings.deletedAt, spaceId: meetings.spaceId, createdBy: meetings.createdBy },
       host: { id: users.id, name: users.name, avatarMediaId: users.avatarMediaId },
       space: { id: meetingSpaces.id, name: meetingSpaces.name, slug: meetingSpaces.slug, icon: meetingSpaces.icon },
-      communityId: meetingSpaces.communityId,
+      communityId: meetings.communityId,
     })
     .from(meetingInvites)
     .innerJoin(meetings, eq(meetings.id, meetingInvites.meetingId))
-    .innerJoin(meetingSpaces, eq(meetingSpaces.id, meetings.spaceId))
+    .leftJoin(meetingSpaces, eq(meetingSpaces.id, meetings.spaceId))
     .leftJoin(users, eq(users.id, meetings.hostId))
     .where(eq(meetingInvites.token, token))
     .limit(1);
   if (!row || !row.invite.enabled || row.meeting.deletedAt) return null;
-  const { deletedAt: _deleted, ...meeting } = row.meeting;
+  const { deletedAt: _deleted, spaceId, createdBy, ...meeting } = row.meeting;
   void _deleted;
-  return { invite: row.invite, communityId: row.communityId, meeting, host: row.host?.id ? row.host : null, space: row.space, href: meetingHref(row.space.slug, row.meeting.id) };
+  const host = row.host?.id ? row.host : null;
+
+  if (spaceId === null) {
+    if (meeting.status === "ended") return null;
+    const switchedBy = row.invite.createdBy;
+    if (!switchedBy || switchedBy !== createdBy) return null;
+    const membership = await getMembership(row.communityId, switchedBy);
+    if (membership?.status !== "active" || membership.role !== "admin") return null;
+    return { kind: "call", invite: row.invite, communityId: row.communityId, meeting, host, space: null, href: callHref(meeting.id), landingHref: `/invite/${encodeURIComponent(token)}/open` };
+  }
+  if (!row.space?.id) return null;
+  const href = meetingHref(row.space.slug, row.meeting.id);
+  return { kind: "meeting", invite: row.invite, communityId: row.communityId, meeting, host, space: row.space, href, landingHref: href };
 }
 
 /** Counts one more account created through the link. */
@@ -101,13 +132,15 @@ export async function countInviteUse(id: string): Promise<void> {
 export async function pendingInviteRedirect(membership: Pick<CommunityMember, "invitedViaId" | "inviteLandedAt">): Promise<string | null> {
   if (!membership.invitedViaId || membership.inviteLandedAt) return null;
   const [row] = await db
-    .select({ meetingId: meetings.id, slug: meetingSpaces.slug, deletedAt: meetings.deletedAt })
+    .select({ meetingId: meetings.id, slug: meetingSpaces.slug, deletedAt: meetings.deletedAt, token: meetingInvites.token })
     .from(meetingInvites)
     .innerJoin(meetings, eq(meetings.id, meetingInvites.meetingId))
-    .innerJoin(meetingSpaces, eq(meetingSpaces.id, meetings.spaceId))
+    .leftJoin(meetingSpaces, eq(meetingSpaces.id, meetings.spaceId))
     .where(eq(meetingInvites.id, membership.invitedViaId))
     .limit(1);
   if (!row || row.deletedAt) return null;
+  // A call: through /open, which puts the person on the call first (and shows "invalid" once it ended).
+  if (!row.slug) return `/invite/${encodeURIComponent(row.token)}/open`;
   return meetingHref(row.slug, row.meetingId);
 }
 
@@ -129,9 +162,10 @@ export async function inviteSourcesForUsers(communityId: string, userIds: string
     .from(communityMembers)
     .innerJoin(meetingInvites, eq(meetingInvites.id, communityMembers.invitedViaId))
     .innerJoin(meetings, eq(meetings.id, meetingInvites.meetingId))
-    .innerJoin(meetingSpaces, eq(meetingSpaces.id, meetings.spaceId))
+    .leftJoin(meetingSpaces, eq(meetingSpaces.id, meetings.spaceId))
     .where(and(eq(communityMembers.communityId, communityId), inArray(communityMembers.userId, userIds)));
-  for (const r of rows) out.set(r.userId, { inviteId: r.inviteId, meetingId: r.meetingId, meetingTitle: r.meetingTitle, href: meetingHref(r.slug, r.meetingId) });
+  // Admins read this list, and admins see private calls too – so a call is named like a meeting.
+  for (const r of rows) out.set(r.userId, { inviteId: r.inviteId, meetingId: r.meetingId, meetingTitle: r.meetingTitle, href: r.slug ? meetingHref(r.slug, r.meetingId) : callHref(r.meetingId) });
   return out;
 }
 
@@ -153,7 +187,10 @@ export async function joinViaMeetingInvite(token: string, userId: string): Promi
     where: and(eq(communityMembers.communityId, resolved.communityId), eq(communityMembers.userId, userId)),
   });
   if (existing?.status === "suspended") return { ok: false, reason: "suspended" };
-  if (existing?.status === "active") return { ok: true, href: resolved.href, alreadyMember: true };
+  if (existing?.status === "active") {
+    if (resolved.kind === "call") return { ok: true, href: await landOnCall(resolved, userId), alreadyMember: true };
+    return { ok: true, href: resolved.href, alreadyMember: true };
+  }
 
   if (existing) {
     await db
@@ -189,5 +226,17 @@ export async function joinViaMeetingInvite(token: string, userId: string): Promi
       origin: { kind: "user" },
     });
   }
+  if (resolved.kind === "call") return { ok: true, href: await landOnCall(resolved, userId), alreadyMember: false };
   return { ok: true, href: resolved.href, alreadyMember: false };
+}
+
+/**
+ * Someone came through a call's link and is an active member now: put them on the call, mark the
+ * one-time redirect from /home as done, and answer where the call is. Callers checked the membership.
+ */
+export async function landOnCall(resolved: ResolvedInvite, userId: string): Promise<string> {
+  await addLinkInvitee(resolved.communityId, resolved.meeting.id, userId, resolved.invite.createdBy);
+  const membership = await getMembership(resolved.communityId, userId);
+  if (membership?.invitedViaId === resolved.invite.id) await markInviteLanded(resolved.communityId, userId);
+  return `${resolved.href}/call`;
 }

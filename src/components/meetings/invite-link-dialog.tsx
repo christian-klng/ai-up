@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Copy } from "lucide-react";
 import { setInviteEnabledAction } from "@/server/actions/meetings";
+import { setCallInviteEnabledAction } from "@/server/actions/calls";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -14,9 +15,13 @@ import { Switch } from "@/components/ui/switch";
 /** `url` is null until the link has been switched on for the first time (the row is created then). */
 export type InviteLinkState = { url: string | null; enabled: boolean; useCount: number };
 
-/** Admin dialog for a meeting's invite link: switch it on or off and copy the URL. */
-export function InviteLinkDialog({ meetingId, invite, open, onOpenChange }: { meetingId: string; invite: InviteLinkState; open: boolean; onOpenChange: (open: boolean) => void }) {
-  const t = useTranslations("meetings.invite");
+/**
+ * Admin dialog for a meeting's invite link: switch it on or off and copy the URL. `call` = the link of
+ * a private call (docs/private-calls.md 6) – other action, other wording; `autoEnable` switches a link
+ * that does not exist yet on as soon as the dialog opens (opening it is the request for a link).
+ */
+export function InviteLinkDialog({ meetingId, invite, open, onOpenChange, call = false, autoEnable = false }: { meetingId: string; invite: InviteLinkState; open: boolean; onOpenChange: (open: boolean) => void; call?: boolean; autoEnable?: boolean }) {
+  const t = useTranslations(call ? "calls.linkDialog" : "meetings.invite");
   const tc = useTranslations("common");
   const router = useRouter();
   const [state, setState] = useState(invite);
@@ -31,7 +36,7 @@ export function InviteLinkDialog({ meetingId, invite, open, onOpenChange }: { me
 
   const toggle = (enabled: boolean) => {
     start(async () => {
-      const res = await setInviteEnabledAction({ meetingId, enabled });
+      const res = call ? await setCallInviteEnabledAction({ callId: meetingId, enabled }) : await setInviteEnabledAction({ meetingId, enabled });
       if (res.ok) {
         setState((s) => ({ ...s, url: res.url, enabled: res.enabled }));
         toast.success(res.enabled ? t("enabledToast") : t("disabledToast"));
@@ -39,6 +44,14 @@ export function InviteLinkDialog({ meetingId, invite, open, onOpenChange }: { me
       } else toast.error(tc("unexpectedError"));
     });
   };
+
+  // The first opening asks the server for the link once – a side effect, so it lives in an effect.
+  const autoRequested = useRef(false);
+  useEffect(() => {
+    if (!open || !autoEnable || state.url || autoRequested.current) return;
+    autoRequested.current = true;
+    toggle(true);
+  });
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
