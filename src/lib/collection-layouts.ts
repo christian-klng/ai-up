@@ -12,7 +12,8 @@ export function isCollectionLayout(value: unknown): value is CollectionLayout {
 }
 
 /** Entry order in the member view; pinned entries always come first. */
-export const COLLECTION_SORTS = ["updated", "newest", "oldest", "title"] as const;
+/** "votes": most upvoted first (feature voting), ties newest first. */
+export const COLLECTION_SORTS = ["updated", "newest", "oldest", "title", "votes"] as const;
 export type CollectionSort = (typeof COLLECTION_SORTS)[number];
 
 export function isCollectionSort(value: unknown): value is CollectionSort {

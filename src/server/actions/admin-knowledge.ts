@@ -18,6 +18,7 @@ const schema = z.object({
   icon: z.string().refine(isAreaIconKey).catch("book"),
   layout: z.enum(COLLECTION_LAYOUTS).catch("grid"),
   sortMode: z.enum(COLLECTION_SORTS).catch("updated"),
+  votingEnabled: z.boolean(),
 });
 
 export async function saveAreaAction(_prev: AreaFormState, formData: FormData): Promise<AreaFormState> {
@@ -30,6 +31,7 @@ export async function saveAreaAction(_prev: AreaFormState, formData: FormData): 
     icon: formData.get("icon") ?? "book",
     layout: formData.get("layout") ?? "grid",
     sortMode: formData.get("sortMode") ?? "updated",
+    votingEnabled: formData.get("votingEnabled") === "on",
   });
   if (!parsed.success) {
     const field = parsed.error.issues[0]?.path[0];

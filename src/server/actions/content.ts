@@ -15,6 +15,7 @@ import {
 } from "@/server/domain/knowledge";
 import { getMedia } from "@/server/media/storage";
 import { setContentPublished } from "@/server/domain/posts";
+import { setContentVote } from "@/server/domain/votes";
 import { fetchLinkPreview } from "@/server/webreader/link-preview";
 import { assertPublicUrl } from "@/server/webreader/safe-fetch";
 import type { ContentVersionMeta } from "@/server/db/schema";
@@ -179,4 +180,11 @@ export async function setPublishedAction(contentId: string, published: boolean):
   if (!res.ok) return { ok: false, error: res.error === "collection_not_public" ? "collection_not_public" : undefined };
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+/** Feature voting: sets the member's upvote on an entry (idempotent; src/server/domain/votes.ts). */
+export async function setVoteAction(contentId: string, voted: boolean): Promise<{ ok: true; voted: boolean; count: number } | { ok: false; error: "not_found" | "voting_disabled" }> {
+  const user = await assertUser();
+  // No revalidatePath: the button keeps its own state and the count arrives over realtime.
+  return setContentVote(user.communityId, z.string().uuid().parse(contentId), user.id, z.boolean().parse(voted));
 }

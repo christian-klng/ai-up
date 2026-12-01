@@ -239,6 +239,13 @@
       "when": 1795960182903,
       "tag": "0033_private_calls",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796136608216,
+      "tag": "0034_content_votes",
+      "breakpoints": true
     }
   ]
 }

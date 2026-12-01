@@ -1201,6 +1201,8 @@ export const knowledgeAreas = pgTable(
     sortOrder: integer("sort_order").notNull().default(0),
     /** Published entries may appear on public pages (posts sections, docs/eigene-seiten.md 7). */
     publicOnSite: boolean("public_on_site").notNull().default(false),
+    /** Members can upvote entries, one vote each (feature voting, src/server/domain/votes.ts). */
+    votingEnabled: boolean("voting_enabled").notNull().default(false),
     createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
     ...timestamps,
   },
@@ -1321,6 +1323,8 @@ export const contents = pgTable(
     slug: text("slug"),
     /** Denormalized text for search (title + body/url/preview) */
     searchText: text("search_text").notNull().default(""),
+    /** Denormalized count of content_votes, maintained by src/server/domain/votes.ts (sort "votes"). */
+    voteCount: integer("vote_count").notNull().default(0),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     ...timestamps,
   },
@@ -1331,6 +1335,24 @@ export const contents = pgTable(
     index("contents_type_idx").on(t.type),
     index("contents_author_idx").on(t.authorId),
   ],
+);
+
+/**
+ * One upvote per member and entry (feature voting). Only in collections with voting_enabled;
+ * contents.vote_count mirrors the row count. A vote is not a version and touches no updated_at.
+ */
+export const contentVotes = pgTable(
+  "content_votes",
+  {
+    contentId: uuid("content_id")
+      .notNull()
+      .references(() => contents.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.contentId, t.userId] }), index("content_votes_user_idx").on(t.userId)],
 );
 
 export const contentVersions = pgTable(

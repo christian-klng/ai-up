@@ -3,6 +3,7 @@ import { Pin, Send } from "lucide-react";
 import { AreaIcon } from "@/components/knowledge/area-icon";
 import { FileIcon } from "@/components/knowledge/file-icon";
 import { Markdown } from "@/components/content/markdown";
+import { VoteButton } from "@/components/knowledge/vote-button";
 import { UserAvatar } from "@/components/shell/user-avatar";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -26,6 +27,8 @@ export type EntryViewItem = {
   externalLabel?: string;
   dateLabel: string;
   pinned: boolean;
+  /** set in collections with voting switched on (the folder layout shows no votes) */
+  vote?: { contentId: string; count: number; voted: boolean };
 };
 
 /** Characters of teaser markdown above which the blog layout clamps and offers "read more". */
@@ -60,13 +63,18 @@ function MetaRow({ item, className }: { item: EntryViewItem; className?: string 
       {item.author && <UserAvatar user={item.author} size={20} variant="thumb" />}
       {item.externalLabel ? <ExternalBadge label={item.externalLabel} /> : <span className="truncate">{item.author?.name}</span>}
       <span className="ml-auto shrink-0">{item.dateLabel}</span>
+      {item.vote && <VoteButton contentId={item.vote.contentId} count={item.vote.count} voted={item.vote.voted} />}
     </span>
   );
 }
 
+/**
+ * The whole card opens the entry through the title link stretched over it (`after:inset-0`), so
+ * the vote button can sit inside the card without nesting a button in a link.
+ */
 export function EntryCard({ item, variant, showImageSlot, areaIcon, pinnedLabel }: { item: EntryViewItem; variant: "grid" | "compact"; showImageSlot: boolean; areaIcon: string; pinnedLabel: string }) {
   return (
-    <Link href={item.href} className="group flex h-full flex-col overflow-hidden rounded-lg border bg-card transition-colors hover:bg-accent/40">
+    <div className="group relative flex h-full flex-col overflow-hidden rounded-lg border bg-card transition-colors hover:bg-accent/40 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring">
       {showImageSlot && (
         <span className="block aspect-[16/9] w-full overflow-hidden bg-muted">
           {item.thumbSrc ? (
@@ -81,17 +89,19 @@ export function EntryCard({ item, variant, showImageSlot, areaIcon, pinnedLabel 
       )}
       <span className={cn("flex flex-1 flex-col", variant === "compact" ? "gap-1.5 p-3" : "gap-2 p-4")}>
         {item.pinned && <PinnedBadge label={pinnedLabel} />}
-        <span className={cn("line-clamp-2 font-medium group-hover:underline", variant === "compact" && "text-sm")}>{item.title}</span>
+        <Link href={item.href} className={cn("line-clamp-2 font-medium after:absolute after:inset-0 focus-visible:outline-none group-hover:underline", variant === "compact" && "text-sm")}>
+          {item.title}
+        </Link>
         {variant === "grid" && item.excerpt && <span className={cn("text-sm text-muted-foreground", showImageSlot ? "line-clamp-2" : "line-clamp-3")}>{item.excerpt}</span>}
         <MetaRow item={item} className="mt-auto pt-2" />
       </span>
-    </Link>
+    </div>
   );
 }
 
 export function EntryListItem({ item }: { item: EntryViewItem }) {
-  return (
-    <Link href={item.href} className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-accent/40">
+  const link = (
+    <Link href={item.href} className="group flex min-w-0 flex-1 items-center gap-3 px-4 py-3 transition-colors hover:bg-accent/40">
       {item.thumbSrc && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={item.thumbSrc} alt="" className="size-12 shrink-0 rounded-md border bg-muted object-cover" loading="lazy" referrerPolicy="no-referrer" />
@@ -108,6 +118,14 @@ export function EntryListItem({ item }: { item: EntryViewItem }) {
         <span>{item.dateLabel}</span>
       </span>
     </Link>
+  );
+  if (!item.vote) return link;
+  // Feature voting: the vote tile left of the entry, like a classic idea board.
+  return (
+    <div className="flex items-center">
+      <VoteButton contentId={item.vote.contentId} count={item.vote.count} voted={item.vote.voted} variant="box" className="ml-4" />
+      {link}
+    </div>
   );
 }
 

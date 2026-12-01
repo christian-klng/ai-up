@@ -72,6 +72,8 @@ export type RealtimeEventMap = {
   "call.updated": { communityId: string; callId: string; status: "scheduled" | "live" | "ended"; participantCount: number };
   /** LLM criteria check for an entry finished – the entry page refreshes its verdict popover */
   "content.evaluation.updated": { contentId: string; versionId: string; passed: number; failed: number; errored: number; total: number };
+  /** An entry's upvote count changed (feature voting) – vote buttons update their number */
+  "content.votes.updated": { contentId: string; count: number };
   /** An agent turn started writing a message – the chat appends an empty bubble */
   "agent.message.started": { threadId: string; message: AgentMessageDto };
   /** Streamed answer fragment (batched server-side, not one event per token) */

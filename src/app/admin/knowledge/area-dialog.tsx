@@ -12,11 +12,12 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { COLLECTION_LAYOUTS, COLLECTION_SORTS, type CollectionLayout, type CollectionSort } from "@/lib/collection-layouts";
 
-export type AreaFormValues = { id: string; name: string; purpose: string; description: string | null; icon: string; layout: CollectionLayout; sortMode: CollectionSort };
+export type AreaFormValues = { id: string; name: string; purpose: string; description: string | null; icon: string; layout: CollectionLayout; sortMode: CollectionSort; votingEnabled: boolean };
 
 export function AreaDialog({ mode, area, trigger }: { mode: "create" | "edit"; area?: AreaFormValues; trigger?: React.ReactNode }) {
   const t = useTranslations("admin.knowledge");
@@ -26,6 +27,7 @@ export function AreaDialog({ mode, area, trigger }: { mode: "create" | "edit"; a
   const [icon, setIcon] = useState(area?.icon ?? "book");
   const [layout, setLayout] = useState<CollectionLayout>(area?.layout ?? "grid");
   const [sortMode, setSortMode] = useState<CollectionSort>(area?.sortMode ?? "updated");
+  const [votingEnabled, setVotingEnabled] = useState(area?.votingEnabled ?? false);
   const [state, action, pending] = useActionState<AreaFormState, FormData>(saveAreaAction, { status: "idle" });
 
   useActionFeedback(state, (s) => {
@@ -57,6 +59,7 @@ export function AreaDialog({ mode, area, trigger }: { mode: "create" | "edit"; a
           <input type="hidden" name="icon" value={icon} />
           <input type="hidden" name="layout" value={layout} />
           <input type="hidden" name="sortMode" value={sortMode} />
+          <input type="hidden" name="votingEnabled" value={votingEnabled ? "on" : ""} />
 
           <div className="grid gap-2">
             <Label htmlFor="area-name">{t("name")}</Label>
@@ -108,6 +111,13 @@ export function AreaDialog({ mode, area, trigger }: { mode: "create" | "edit"; a
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">{t("sortHint")}</p>
+          </div>
+          <div className="flex items-start justify-between gap-4 rounded-lg border p-3">
+            <div className="grid gap-1">
+              <Label htmlFor="area-voting">{t("voting")}</Label>
+              <p className="text-xs text-muted-foreground">{t("votingHint")}</p>
+            </div>
+            <Switch id="area-voting" checked={votingEnabled} onCheckedChange={setVotingEnabled} />
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>

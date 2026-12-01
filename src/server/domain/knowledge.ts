@@ -76,7 +76,7 @@ async function uniqueSlug(communityId: string, base: string, excludeId?: string)
   return `${slugify(base)}-${Date.now().toString(36)}`;
 }
 
-export type AreaInput = { name: string; purpose: string; description?: string | null; icon?: string; layout?: CollectionLayout; sortMode?: CollectionSort };
+export type AreaInput = { name: string; purpose: string; description?: string | null; icon?: string; layout?: CollectionLayout; sortMode?: CollectionSort; votingEnabled?: boolean };
 
 export async function createArea(communityId: string, input: AreaInput, actorId: string): Promise<KnowledgeArea> {
   const [{ max }] = await db
@@ -94,6 +94,7 @@ export async function createArea(communityId: string, input: AreaInput, actorId:
       icon: input.icon ?? "book",
       layout: input.layout ?? "grid",
       sortMode: input.sortMode ?? "updated",
+      votingEnabled: input.votingEnabled ?? false,
       sortOrder: max + 1,
       createdBy: actorId,
     })
@@ -115,6 +116,7 @@ export async function updateArea(communityId: string, id: string, input: AreaInp
       icon: input.icon ?? existing.icon,
       layout: input.layout ?? existing.layout,
       sortMode: input.sortMode ?? existing.sortMode,
+      votingEnabled: input.votingEnabled ?? existing.votingEnabled,
     })
     .where(eq(knowledgeAreas.id, id))
     .returning();
@@ -178,7 +180,7 @@ function buildSearchText(type: ContentType, v: ContentVersionInput): string {
   return parts.filter(Boolean).join("\n").slice(0, 20000);
 }
 
-async function contentEventPayload(content: Content, input: ContentVersionInput, versionNo: number, actorId: string | null, origin: EventOrigin): Promise<ContentEventPayload> {
+export async function contentEventPayload(content: Content, input: ContentVersionInput, versionNo: number, actorId: string | null, origin: EventOrigin): Promise<ContentEventPayload> {
   const [area, author] = await Promise.all([areaOf(content.areaId), content.authorId ? db.query.users.findFirst({ where: eq(users.id, content.authorId), columns: { name: true } }) : null]);
   return {
     content: {
@@ -372,6 +374,8 @@ function contentOrderBy(sort: CollectionSort) {
       return [desc(contents.pinned), asc(contents.createdAt)];
     case "title":
       return [desc(contents.pinned), asc(sql`lower(${contents.title})`)];
+    case "votes":
+      return [desc(contents.pinned), desc(contents.voteCount), desc(contents.createdAt)];
     default:
       return [desc(contents.pinned), desc(contents.updatedAt)];
   }

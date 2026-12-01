@@ -430,8 +430,11 @@
         "updated": "Last edited (default)",
         "newest": "Newest first",
         "oldest": "Oldest first",
-        "title": "Alphabetical"
+        "title": "Alphabetical",
+        "votes": "Most votes first"
       },
+      "voting": "Voting",
+      "votingHint": "Members can upvote entries, one vote per entry – e.g. for feature requests. Pairs well with the sort order “Most votes first”.",
       "empty": "No collections yet. Create the first one.",
       "contentCount": "{count, plural, =1 {# item} other {# items}}",
       "confirmDelete": "Really delete collection “{name}”?",
@@ -1187,6 +1190,16 @@
       "collectionNotPublic": "The collection is not cleared for public pages.",
       "publicSince": "Public since {date}",
       "publicNoPage": "Public since {date} – not shown on any page yet"
+    },
+    "voting": {
+      "upvote": "Upvote",
+      "withdraw": "Withdraw vote",
+      "count": "{count, plural, =1 {# vote} other {# votes}}",
+      "errors": {
+        "not_found": "This entry no longer exists.",
+        "voting_disabled": "Voting is switched off in this collection.",
+        "unexpected": "The vote could not be saved."
+      }
     }
   },
   "agents": {

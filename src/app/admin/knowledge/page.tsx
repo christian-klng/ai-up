@@ -30,6 +30,7 @@ export default async function AdminKnowledgePage() {
           icon: a.icon,
           layout: a.layout,
           sortMode: a.sortMode,
+          votingEnabled: a.votingEnabled,
           contentCount: a.contentCount,
           publicOnSite: a.publicOnSite,
           formOpen: openForms.has(a.id),

@@ -79,6 +79,43 @@ registerTrigger<ContentConfig>({
   eventTypes: ["content.updated"],
 });
 
+// ---------------------------------------------------------------------------
+// content.voted – feature voting (src/server/domain/votes.ts)
+// ---------------------------------------------------------------------------
+
+const votedConfig = z.object({
+  areaIds: z.array(z.string().uuid()).default([]),
+  /** 0 = every vote; otherwise only the vote that brings the count to exactly this number */
+  threshold: z.coerce.number().int().min(0).max(100000).default(0),
+});
+
+registerTrigger<z.infer<typeof votedConfig>>({
+  type: "content.voted",
+  labels: {
+    name: { de: "Eintrag hochgewählt", en: "Entry upvoted" },
+    description: { de: "Startet, wenn ein Mitglied für einen Eintrag stimmt – auf Wunsch nur, wenn eine bestimmte Stimmenzahl erreicht ist.", en: "Fires when a member upvotes an entry – optionally only when a given vote count is reached." },
+  },
+  doc: "Fires when a member upvotes an entry in a collection with voting switched on. Withdrawn votes do not fire. With threshold > 0 it fires only for the vote that brings the entry to exactly that many votes (e.g. threshold 10: notify the admins once an idea has 10 votes); if votes drop below and climb again, it fires again. trigger.votes is the count after the vote, trigger.voter who voted.",
+  configSchema: votedConfig,
+  fields: [
+    { key: "areaIds", type: "area" as const, label: { de: "Sammlungen", en: "Collections" }, help: { de: "Leer = alle Sammlungen mit Abstimmung.", en: "Empty = every collection with voting." } },
+    { key: "threshold", type: "number" as const, label: { de: "Bei genau so vielen Stimmen", en: "At exactly this many votes" }, min: 0, max: 100000, help: { de: "0 = bei jeder Stimme.", en: "0 = on every vote." } },
+  ],
+  payloadDoc: { ...contentPayloadDoc, votes: "vote count of the entry after this vote", "voter.id": "user id of the member who voted", "voter.name": "display name of the member who voted" },
+  samplePayload: {
+    content: { ...contentSample.content, type: "structured", title: "Dark mode for the dashboard", url: null, areaName: "Feature requests", href: "/knowledge/feature-requests/…" },
+    votes: 10,
+    voter: { id: "…", name: "Jane" },
+    origin: { kind: "user" },
+  },
+  matches: (config, payload) => {
+    const areaId = (payload.content as { areaId?: string } | undefined)?.areaId;
+    if (config.areaIds.length && !config.areaIds.includes(areaId ?? "")) return false;
+    return config.threshold === 0 || payload.votes === config.threshold;
+  },
+  eventTypes: ["content.voted"],
+});
+
 const scheduleConfig = z
   .object({
     mode: z.enum(["preset", "every", "cron"]).default("preset"),

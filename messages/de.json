@@ -430,8 +430,11 @@
         "updated": "Zuletzt bearbeitet (Standard)",
         "newest": "Neueste zuerst",
         "oldest": "Älteste zuerst",
-        "title": "Alphabetisch"
+        "title": "Alphabetisch",
+        "votes": "Meiste Stimmen zuerst"
       },
+      "voting": "Abstimmung",
+      "votingHint": "Mitglieder können für Einträge stimmen, je eine Stimme pro Eintrag – z. B. für Feature-Wünsche. Passend dazu die Sortierung „Meiste Stimmen zuerst“.",
       "empty": "Noch keine Sammlungen. Lege die erste an.",
       "contentCount": "{count, plural, =1 {# Inhalt} other {# Inhalte}}",
       "confirmDelete": "Sammlung „{name}“ wirklich löschen?",
@@ -1187,6 +1190,16 @@
       "collectionNotPublic": "Die Sammlung ist nicht für öffentliche Seiten freigegeben.",
       "publicSince": "Öffentlich seit {date}",
       "publicNoPage": "Öffentlich seit {date} – noch auf keiner Seite eingebunden"
+    },
+    "voting": {
+      "upvote": "Stimme abgeben",
+      "withdraw": "Stimme zurückziehen",
+      "count": "{count, plural, =1 {# Stimme} other {# Stimmen}}",
+      "errors": {
+        "not_found": "Den Eintrag gibt es nicht mehr.",
+        "voting_disabled": "In dieser Sammlung ist die Abstimmung ausgeschaltet.",
+        "unexpected": "Die Stimme konnte nicht gespeichert werden."
+      }
     }
   },
   "agents": {

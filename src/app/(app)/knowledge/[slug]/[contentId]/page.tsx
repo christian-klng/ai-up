@@ -8,12 +8,14 @@ import { getEvaluationSummary } from "@/server/domain/evaluation";
 import { findPostsPageSlug } from "@/server/domain/posts";
 import { getSubmissionForContent } from "@/server/domain/collection-forms";
 import { whiteboardAuthorNames } from "@/server/whiteboards/access";
+import { votedContentIds } from "@/server/domain/votes";
 import { env } from "@/server/env";
 import { ContentBody } from "@/components/content/content-body";
 import { ImageLightbox } from "@/components/content/image-lightbox";
 import { StructuredContentView } from "@/components/structures/structured-content-view";
 import { EvaluationPopover } from "@/components/knowledge/evaluation-popover";
 import { ExternalBadge } from "@/components/knowledge/entry-views";
+import { VoteButton } from "@/components/knowledge/vote-button";
 import { UserAvatar } from "@/components/shell/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -33,6 +35,8 @@ export default async function ContentPage({ params }: PageProps<"/knowledge/[slu
   const postsPage = area.publicOnSite && content.publishedAt ? await findPostsPageSlug(user.communityId, area.id) : null;
   const publicHref = postsPage && content.slug ? `/${postsPage}/${content.slug}` : null;
   // Sent in through the public form: who it came from is for admins only (docs/externe-formulare.md 2).
+  const showVote = area.votingEnabled;
+  const hasVoted = showVote ? (await votedContentIds(user.id, [content.id])).has(content.id) : false;
   const submission = content.external && user.role === "admin" ? await getSubmissionForContent(user.communityId, content.id) : undefined;
 
   return (
@@ -43,7 +47,10 @@ export default async function ContentPage({ params }: PageProps<"/knowledge/[slu
 
       <header className="mb-6 grid gap-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight text-balance">{content.title}</h1>
+          <div className="flex min-w-0 items-start gap-3">
+            {showVote && <VoteButton contentId={content.id} count={content.voteCount} voted={hasVoted} variant="box" />}
+            <h1 className="text-2xl font-semibold tracking-tight text-balance">{content.title}</h1>
+          </div>
           <div className="flex items-center gap-1">
             <Button asChild variant="ghost" size="sm">
               <Link href={`/knowledge/${area.slug}/${content.id}/history`}>

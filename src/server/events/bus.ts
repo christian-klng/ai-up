@@ -36,6 +36,9 @@ export type ContentEventPayload = {
   origin: EventOrigin;
 };
 
+/** An added upvote: the entry as in content.* events, its vote count after the vote and who voted. */
+export type ContentVotedPayload = ContentEventPayload & { votes: number; voter: { id: string; name: string } };
+
 /** A submission through a collection's public form (docs/externe-formulare.md). */
 export type FormSubmittedPayload = {
   content: ContentEventPayload["content"];
@@ -59,6 +62,8 @@ export type DomainEventMap = {
   "form.submitted": FormSubmittedPayload;
   "content.updated": ContentEventPayload;
   "content.deleted": { contentId: string; areaId: string; actorId: string };
+  /** A member upvoted an entry (feature voting, src/server/domain/votes.ts); withdrawn votes emit nothing */
+  "content.voted": ContentVotedPayload;
   /** An LLM call failed – lets an admin build an alerting workflow (see llm/errors.ts) */
   "llm.error": LlmErrorPayload;
   "member.registered": MemberEventPayload;

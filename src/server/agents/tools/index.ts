@@ -131,7 +131,7 @@ register({
     if (!area) return `Collection "${input.collection}" does not exist or is not part of this conversation.`;
     const items = await listContents(ctx.communityId, { areaId: area.id, limit: input.limit ?? 25, sort: "updated" });
     if (!items.length) return `Collection "${area.name}" has no entries yet.`;
-    return items.map((c) => `- ${c.title} (id: ${c.id}${c.pinned ? ", pinned" : ""}, updated: ${c.updatedAt.toISOString().slice(0, 10)})`).join("\n");
+    return items.map((c) => `- ${c.title} (id: ${c.id}${c.pinned ? ", pinned" : ""}${c.voteCount ? `, votes: ${c.voteCount}` : ""}, updated: ${c.updatedAt.toISOString().slice(0, 10)})`).join("\n");
   },
 });
 

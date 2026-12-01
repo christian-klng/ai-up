@@ -266,9 +266,16 @@ stores a full snapshot of its template definition, so template changes never bre
 
 Each collection has a member-view layout: "grid" (default), "compact" (smaller grid), "list",
 "blog" (single-column feed) or "folder" (desktop-style icon grid), and a sort mode for its entries: "updated" (default, last edited
-first), "newest", "oldest" or "title" (pinned entries always come first). list_collections
+first), "newest", "oldest", "title" or "votes" (most upvoted first; pinned entries always come first). list_collections
 reports both read-only – admins set them in the app under Admin → Collections; there is
 deliberately no MCP tool to create or modify collections.
+
+## Voting
+
+A collection with votingEnabled works as an idea board: every member can upvote each entry
+once (and withdraw the vote). list_entries and get_entry report \`votes\`. Votes are cast by
+members in the app only – there is no MCP tool to vote. The workflow trigger content.voted fires
+on added votes (optionally only at a vote threshold).
 
 ## Template definition
 
@@ -979,7 +986,7 @@ export async function buildMcpServer(auth: ApiAuth): Promise<McpServer> {
     return text(
       areas.map((a) => {
         const assigned = assignments.get(a.id);
-        return { id: a.id, slug: a.slug, name: a.name, purpose: a.purpose, description: a.description, layout: a.layout, sortMode: a.sortMode, entryCount: a.contentCount, publicOnSite: a.publicOnSite, templates: assigned?.length ? assigned : "system-defaults" };
+        return { id: a.id, slug: a.slug, name: a.name, purpose: a.purpose, description: a.description, layout: a.layout, sortMode: a.sortMode, votingEnabled: a.votingEnabled, entryCount: a.contentCount, publicOnSite: a.publicOnSite, templates: assigned?.length ? assigned : "system-defaults" };
       }),
     );
   });
@@ -1270,7 +1277,7 @@ export async function buildMcpServer(auth: ApiAuth): Promise<McpServer> {
       const area = await resolveArea(collection);
       if (!area) return fail("collection not found");
       const items = await listContents(cid, { areaId: area.id, type, query, limit: limit ?? 50, offset });
-      return text(items.map((c) => ({ id: c.id, type: c.type, title: c.title, pinned: c.pinned, publishedAt: c.publishedAt, versionCount: c.versionCount, author: c.author?.name ?? null, structureVersion: c.version?.meta.structure?.structureVersion ?? null, hasImage: c.media?.kind === "image", updatedAt: c.updatedAt })));
+      return text(items.map((c) => ({ id: c.id, type: c.type, title: c.title, pinned: c.pinned, votes: c.voteCount, publishedAt: c.publishedAt, versionCount: c.versionCount, author: c.author?.name ?? null, structureVersion: c.version?.meta.structure?.structureVersion ?? null, hasImage: c.media?.kind === "image", updatedAt: c.updatedAt })));
     },
   );
 
@@ -1288,6 +1295,7 @@ export async function buildMcpServer(auth: ApiAuth): Promise<McpServer> {
       type: c.type,
       title: c.title,
       pinned: c.pinned,
+      votes: c.voteCount,
       publishedAt: c.publishedAt,
       publicUrl: postsPage ? `/${postsPage}/${c.slug}` : null,
       versionCount: c.versionCount,

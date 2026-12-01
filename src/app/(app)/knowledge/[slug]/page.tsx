@@ -5,6 +5,7 @@ import { FileText, Image as ImageIcon, Link2, ListChecks, Plus, Search, Video } 
 import { requireUser } from "@/server/auth/session";
 import { countContentsByType, getAreaBySlug, listContents } from "@/server/domain/knowledge";
 import { getTemplateBadges } from "@/server/domain/templates";
+import { votedContentIds } from "@/server/domain/votes";
 import type { ContentType } from "@/server/db/schema";
 import { PageHeader } from "@/components/common/page-header";
 import { AreaIcon } from "@/components/knowledge/area-icon";
@@ -34,6 +35,7 @@ export default async function AreaPage({ params, searchParams }: PageProps<"/kno
     listContents(user.communityId, { areaId: area.id, type, query: q || undefined, sort: area.sortMode }),
     countContentsByType(area.id),
   ]);
+  const voted = area.votingEnabled ? await votedContentIds(user.id, items.map((c) => c.id)) : null;
   const availableTypes = TYPES.filter((tp) => (typeCounts[tp] ?? 0) > 0);
   const hasAnyContent = availableTypes.length > 0;
 
@@ -68,6 +70,7 @@ export default async function AreaPage({ params, searchParams }: PageProps<"/kno
         externalLabel: c.external ? t("view.external") : undefined,
         dateLabel: format.dateTime(c.updatedAt, { dateStyle: "medium" }),
         pinned: c.pinned,
+        vote: voted ? { contentId: c.id, count: c.voteCount, voted: voted.has(c.id) } : undefined,
       },
     };
   });
